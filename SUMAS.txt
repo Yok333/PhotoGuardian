@@ -1,0 +1,2 @@
+1b8f1502285fc139f475edabc58986863684e6291d5c8f8a7355e72d69f289d3  PhotoGuardian.exe
+b45ed509c1a3d2abfd95fac85f85f4a92d22f190aff55b1bc601a40fdda8157b  PhotoGuardian-Setup.exe

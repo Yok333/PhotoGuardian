@@ -1,0 +1,761 @@
+"""PhotoGuardian: cuida de que la app de Google Photos (PWA de Chrome) esté
+siempre abierta y escondida, para que su respaldo de carpetas no se detenga.
+
+Vive en la bandeja del sistema, sin ventana. No sube fotos, no toca archivos
+y no pide cuentas ni contraseñas: solo abre y esconde la app oficial.
+"""
+
+import ctypes
+import ctypes.wintypes as wt
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import winreg
+from datetime import datetime
+from pathlib import Path
+
+APP = "PhotoGuardian"
+VERSION = "1.0"
+MUTEX = "Local\\PhotoGuardian"
+RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_NOMBRE = APP
+LOG_MAXIMO = 512 * 1024
+
+AJUSTES_POR_DEFECTO = {
+    "app_id": "ncmjhecbjeaamljdfahankockkkdmedg",
+    "titulo_ventana": "Google Photos",
+    "perfil": "Default",
+    "ruta_chrome": "",
+    "intervalo_segundos": 60,
+    "espera_arranque_segundos": 20,
+}
+
+# --- API de Windows -------------------------------------------------------
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+user32.IsWindow.argtypes = [wt.HWND]
+user32.IsWindow.restype = wt.BOOL
+user32.IsWindowVisible.argtypes = [wt.HWND]
+user32.IsWindowVisible.restype = wt.BOOL
+user32.IsIconic.argtypes = [wt.HWND]
+user32.IsIconic.restype = wt.BOOL
+user32.ShowWindow.argtypes = [wt.HWND, ctypes.c_int]
+user32.ShowWindow.restype = wt.BOOL
+user32.GetForegroundWindow.restype = wt.HWND
+user32.SetForegroundWindow.argtypes = [wt.HWND]
+user32.SetForegroundWindow.restype = wt.BOOL
+user32.SetWindowPos.argtypes = [
+    wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int,
+    ctypes.c_int, ctypes.c_int, ctypes.c_uint,
+]
+user32.SetWindowPos.restype = wt.BOOL
+user32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+user32.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+user32.GetWindowThreadProcessId.restype = wt.DWORD
+kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wt.BOOL, wt.LPCWSTR]
+kernel32.CreateMutexW.restype = wt.HANDLE
+kernel32.CloseHandle.argtypes = [wt.HANDLE]
+
+_EnumProc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+user32.EnumWindows.argtypes = [_EnumProc, wt.LPARAM]
+user32.EnumWindows.restype = wt.BOOL
+
+SW_HIDE = 0
+SW_SHOW = 5
+SW_RESTORE = 9
+TOPMOST = wt.HWND(-1)
+NOTOPMOST = wt.HWND(-2)
+SWP_FLAGS = 0x0001 | 0x0002 | 0x0040  # sin tamaño, sin mover, mostrar
+ERROR_ALREADY_EXISTS = 183
+
+_MUTEX_HANDLE = None
+
+
+# --- Rutas y utilidades ---------------------------------------------------
+
+def carpeta_datos():
+    """Carpeta de ajustes y registro. Se puede cambiar con PHOTOGUARDIAN_DATOS."""
+    propia = os.environ.get("PHOTOGUARDIAN_DATOS", "").strip()
+    if propia:
+        return Path(propia)
+    base = os.environ.get("APPDATA") or str(Path.home())
+    return Path(base) / APP
+
+
+def ruta_ajustes():
+    return carpeta_datos() / "ajustes.json"
+
+
+def ruta_registro():
+    return carpeta_datos() / "registro.log"
+
+
+def carpeta_origen():
+    """Carpeta con los archivos de la app (también dentro del .exe)."""
+    return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+
+
+def _entero(valor, defecto, minimo):
+    try:
+        numero = int(valor)
+    except (TypeError, ValueError):
+        return defecto
+    return max(minimo, numero)
+
+
+class Registro:
+    """Registro simple en texto, con una línea por suceso."""
+
+    def __init__(self, ruta):
+        self.ruta = Path(ruta)
+        self._lock = threading.Lock()
+
+    def escribir(self, texto):
+        linea = f"{datetime.now():%Y-%m-%d %H:%M:%S}  {texto}\n"
+        with self._lock:
+            try:
+                self.ruta.parent.mkdir(parents=True, exist_ok=True)
+                if self.ruta.exists() and self.ruta.stat().st_size > LOG_MAXIMO:
+                    viejo = self.ruta.with_name(self.ruta.name + ".1")
+                    try:
+                        viejo.unlink()
+                    except OSError:
+                        pass
+                    self.ruta.replace(viejo)
+                with open(self.ruta, "a", encoding="utf-8") as archivo:
+                    archivo.write(linea)
+            except OSError:
+                pass
+
+
+def cargar_ajustes(registro=None, crear=True):
+    """Lee ajustes.json. Si no existe, lo crea con los valores por defecto."""
+    ruta = ruta_ajustes()
+    if not ruta.exists():
+        datos = dict(AJUSTES_POR_DEFECTO)
+        if crear:
+            try:
+                ruta.parent.mkdir(parents=True, exist_ok=True)
+                ruta.write_text(
+                    json.dumps(datos, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8",
+                )
+                if registro:
+                    registro.escribir(f"Ajustes creados en {ruta}")
+            except OSError:
+                pass
+        return datos
+    try:
+        datos = json.loads(ruta.read_text(encoding="utf-8-sig"))
+        if not isinstance(datos, dict):
+            raise ValueError("el archivo no tiene el formato esperado")
+    except (OSError, ValueError) as error:
+        if registro:
+            registro.escribir(
+                f"No se pudo leer {ruta} ({error}). Se usan los ajustes por defecto."
+            )
+        return dict(AJUSTES_POR_DEFECTO)
+    final = dict(AJUSTES_POR_DEFECTO)
+    final.update(datos)
+    return final
+
+
+def _mtime_ajustes():
+    try:
+        return ruta_ajustes().stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+# --- Detección de la ventana de Google Photos -----------------------------
+
+def _titulo(hwnd):
+    bufer = ctypes.create_unicode_buffer(512)
+    user32.GetWindowTextW(hwnd, bufer, 512)
+    return bufer.value
+
+
+def _clase(hwnd):
+    bufer = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(hwnd, bufer, 256)
+    return bufer.value
+
+
+def _pid(hwnd):
+    valor = wt.DWORD(0)
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(valor))
+    return valor.value
+
+
+def _parece_navegador(titulo):
+    """True para ventanas normales de Chrome con pestañas, no para la PWA."""
+    bajo = titulo.lower()
+    return (" - google chrome" in bajo or " - chrome" in bajo
+            or bajo.startswith("chrome"))
+
+
+def ventanas_chrome():
+    """Ventanas visibles u ocultas de Chrome que pueden ser una app (PWA)."""
+    salida = []
+
+    def revisar(hwnd, _parametro):
+        try:
+            if not _clase(hwnd).startswith("Chrome_WidgetWin_"):
+                return True
+            titulo = _titulo(hwnd)
+            if not titulo or _parece_navegador(titulo):
+                return True
+            salida.append({
+                "hwnd": hwnd,
+                "pid": _pid(hwnd),
+                "titulo": titulo,
+                "visible": bool(user32.IsWindowVisible(hwnd)),
+            })
+        except (OSError, ctypes.ArgumentError):
+            pass
+        return True
+
+    user32.EnumWindows(_EnumProc(revisar), 0)
+    return salida
+
+
+def _titulos_configurados(valor):
+    if isinstance(valor, list):
+        partes = [str(v) for v in valor]
+    else:
+        partes = str(valor or "").replace("|", ",").split(",")
+    return [p.strip().lower() for p in partes if p.strip()]
+
+
+def pids_con_app_id(app_id):
+    """Procesos de Chrome lanzados con --app-id=<app_id>. Devuelve pid -> inicio."""
+    objetivo = f"--app-id={str(app_id).strip().lower()}"
+    resultado = {}
+    try:
+        import psutil
+    except ImportError:
+        return resultado
+    for proceso in psutil.process_iter(["pid", "name", "cmdline", "create_time"]):
+        try:
+            nombre = (proceso.info.get("name") or "").lower()
+            if nombre not in ("chrome.exe", "chrome_proxy.exe"):
+                continue
+            linea = proceso.info.get("cmdline") or []
+            if any(str(arg).lower() == objetivo for arg in linea):
+                resultado[proceso.info["pid"]] = (
+                    proceso.info.get("create_time") or time.time()
+                )
+        except (psutil.Error, OSError):
+            continue
+    return resultado
+
+
+def buscar_ventanas(ajustes):
+    """Devuelve (ventanas, pids) de la app de Google Photos.
+
+    Detecta por el título de la ventana o, si no coincide, por el proceso de
+    Chrome lanzado con el app-id de la PWA.
+    """
+    titulos = _titulos_configurados(ajustes.get("titulo_ventana"))
+    app_id = str(ajustes.get("app_id") or "").strip()
+    ventanas = ventanas_chrome()
+    encontradas = [
+        v for v in ventanas
+        if any(t in v["titulo"].lower() for t in titulos)
+    ]
+    pids = {}
+    if app_id:
+        pids = pids_con_app_id(app_id)
+        vistas = {v["hwnd"] for v in encontradas}
+        for v in ventanas:
+            if v["pid"] in pids and v["hwnd"] not in vistas:
+                encontradas.append(v)
+    return encontradas, pids
+
+
+def esconder_ventana(hwnd):
+    if not user32.IsWindow(hwnd):
+        return False
+    user32.ShowWindow(hwnd, SW_HIDE)
+    return not user32.IsWindowVisible(hwnd)
+
+
+def mostrar_ventana(hwnd):
+    if not user32.IsWindow(hwnd):
+        return False
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, SW_RESTORE)
+    else:
+        user32.ShowWindow(hwnd, SW_SHOW)
+    user32.SetWindowPos(hwnd, TOPMOST, 0, 0, 0, 0, SWP_FLAGS)
+    user32.SetWindowPos(hwnd, NOTOPMOST, 0, 0, 0, 0, SWP_FLAGS)
+    if user32.GetForegroundWindow() != hwnd:
+        user32.SetForegroundWindow(hwnd)
+    if user32.GetForegroundWindow() != hwnd:
+        try:
+            user32.SwitchToThisWindow(hwnd, True)
+        except (AttributeError, OSError):
+            pass
+    return True
+
+
+# --- Arranque de la PWA ---------------------------------------------------
+
+def ruta_chrome(ajustes):
+    """Ruta de chrome.exe: la de los ajustes o la normal de Windows."""
+    propia = str(ajustes.get("ruta_chrome") or "").strip()
+    if propia and Path(propia).is_file():
+        return Path(propia)
+    candidatas = []
+    for variable in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+        base = os.environ.get(variable)
+        if base:
+            candidatas.append(
+                Path(base) / "Google" / "Chrome" / "Application" / "chrome.exe"
+            )
+    for candidata in candidatas:
+        if candidata.is_file():
+            return candidata
+    return None
+
+
+def lanzar_pwa(ajustes):
+    """Abre la app de Google Photos con Chrome. Lanza OSError si no puede."""
+    app_id = str(ajustes.get("app_id") or "").strip()
+    if not app_id:
+        raise OSError("falta 'app_id' en los ajustes")
+    exe = ruta_chrome(ajustes)
+    if exe is None:
+        raise OSError("no se encontró chrome.exe; indica 'ruta_chrome' en los ajustes")
+    argumentos = [str(exe)]
+    perfil = str(ajustes.get("perfil") or "").strip()
+    if perfil:
+        argumentos.append(f"--profile-directory={perfil}")
+    argumentos.append(f"--app-id={app_id}")
+    subprocess.Popen(
+        argumentos, cwd=str(exe.parent),
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, close_fds=True,
+        creationflags=0x00000008 | 0x00000200,  # DETACHED | NEW_GROUP
+    )
+
+
+def esperar_ventanas(ajustes, segundos, parar=None):
+    """Espera a que aparezca la ventana de la PWA."""
+    fin = time.time() + max(1, segundos)
+    while True:
+        ventanas, _pids = buscar_ventanas(ajustes)
+        if ventanas:
+            return ventanas
+        if time.time() >= fin:
+            return []
+        if parar is not None and parar.is_set():
+            return []
+        time.sleep(0.4)
+
+
+# --- Inicio con Windows y copia única -------------------------------------
+
+def comando_arranque():
+    exe = Path(sys.executable).resolve()
+    if getattr(sys, "frozen", False):
+        return f'"{exe}" --tray'
+    return f'"{exe}" "{Path(__file__).resolve()}" --tray'
+
+
+def inicio_windows_activo():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_CLAVE) as clave:
+            valor, _tipo = winreg.QueryValueEx(clave, RUN_NOMBRE)
+            return bool(str(valor).strip())
+    except OSError:
+        return False
+
+
+def activar_inicio_windows(activar):
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, RUN_CLAVE, 0, winreg.KEY_SET_VALUE
+        ) as clave:
+            if activar:
+                winreg.SetValueEx(
+                    clave, RUN_NOMBRE, 0, winreg.REG_SZ, comando_arranque()
+                )
+            else:
+                try:
+                    winreg.DeleteValue(clave, RUN_NOMBRE)
+                except FileNotFoundError:
+                    pass
+        return True
+    except OSError:
+        return False
+
+
+def mutex_exclusivo():
+    """Toma el mutex de la app. Devuelve None si ya hay otra copia abierta."""
+    global _MUTEX_HANDLE
+    handle = kernel32.CreateMutexW(None, False, MUTEX)
+    if not handle:
+        return None
+    if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
+        kernel32.CloseHandle(handle)
+        return None
+    _MUTEX_HANDLE = handle
+    return handle
+
+
+def aviso(titulo, texto):
+    try:
+        ctypes.windll.user32.MessageBoxW(None, texto, titulo, 0x40)
+    except (OSError, AttributeError):
+        pass
+
+
+# --- Vigilancia -----------------------------------------------------------
+
+class Guardian:
+    """Revisa cada cierto tiempo, arranca la PWA si falta y la esconde."""
+
+    def __init__(self, registro, al_cambiar=None):
+        self.registro = registro
+        self.al_cambiar = al_cambiar
+        self._lock = threading.RLock()
+        self._parar = threading.Event()
+        self._despertar = threading.Event()
+        self.ajustes = cargar_ajustes(registro)
+        self._mtime = _mtime_ajustes()
+        self.pausado = False
+        self.corriendo = False
+        self.desde = None
+        self.ventana_hwnd = None
+        self.mostrada_por_usuario = False
+        self.ultimo_error = ""
+
+    def _avisar(self):
+        if self.al_cambiar:
+            try:
+                self.al_cambiar()
+            except Exception:
+                pass
+
+    def _recargar_si_cambio(self):
+        mtime = _mtime_ajustes()
+        if mtime != self._mtime:
+            self._mtime = mtime
+            self.ajustes = cargar_ajustes(self.registro)
+            self.registro.escribir("Ajustes recargados.")
+
+    def intervalo(self):
+        return _entero(self.ajustes.get("intervalo_segundos"), 60, 5)
+
+    def espera(self):
+        return _entero(self.ajustes.get("espera_arranque_segundos"), 20, 3)
+
+    def _marcar_corriendo(self, ventanas):
+        # Se recuerda la ventana vista: si cambia, se reinicia la hora.
+        clave = tuple(sorted(v["hwnd"] for v in ventanas))
+        if self.corriendo and self.ventana_hwnd == clave and self.desde:
+            return
+        self.corriendo = True
+        self.ventana_hwnd = clave
+        self.desde = datetime.now()
+        self.registro.escribir(
+            f"Google Photos está corriendo (PID {ventanas[0]['pid']}), "
+            f"ventana abierta desde {self.desde:%d/%m %H:%M}."
+        )
+        self._avisar()
+
+    def _arrancar(self, ajustes, mostrar=False):
+        """Lanza la PWA, espera su ventana y la esconde (o la muestra)."""
+        try:
+            lanzar_pwa(ajustes)
+        except (OSError, ValueError) as error:
+            self.ultimo_error = str(error)
+            self.registro.escribir(f"No se pudo arrancar Google Photos: {error}")
+            self._avisar()
+            return False
+        ventanas = esperar_ventanas(ajustes, self.espera(), self._parar)
+        if not ventanas:
+            self.ultimo_error = "la ventana no apareció"
+            self.registro.escribir(
+                f"Se lanzó Google Photos, pero su ventana no apareció "
+                f"en {self.espera()} s."
+            )
+            self._avisar()
+            return False
+        self.corriendo = True
+        self.ventana_hwnd = tuple(sorted(v["hwnd"] for v in ventanas))
+        self.desde = datetime.now()
+        pid = ventanas[0]["pid"]
+        if mostrar:
+            for v in ventanas:
+                mostrar_ventana(v["hwnd"])
+            self.registro.escribir(
+                f"Google Photos arrancado y mostrado (PID {pid})."
+            )
+        else:
+            for v in ventanas:
+                esconder_ventana(v["hwnd"])
+            self.registro.escribir(
+                f"Google Photos arrancado y escondido (PID {pid})."
+            )
+        self._avisar()
+        return True
+
+    def ciclo(self):
+        with self._lock:
+            self._recargar_si_cambio()
+            if self.pausado:
+                return
+            ventanas, pids = buscar_ventanas(self.ajustes)
+            if ventanas:
+                self._marcar_corriendo(ventanas)
+                if self.mostrada_por_usuario:
+                    return
+                escondidas = 0
+                for v in ventanas:
+                    if v["visible"] and esconder_ventana(v["hwnd"]):
+                        escondidas += 1
+                        self.registro.escribir(
+                            f"Ventana de Google Photos escondida "
+                            f"(PID {v['pid']})."
+                        )
+                if escondidas:
+                    self._avisar()
+                return
+            if self.corriendo:
+                self.registro.escribir(
+                    "Google Photos ya no está corriendo; se intenta arrancar."
+                )
+            self.corriendo = False
+            self.desde = None
+            self.ventana_hwnd = None
+            self.mostrada_por_usuario = False
+            self._avisar()
+            self._arrancar(self.ajustes, mostrar=False)
+
+    def abrir(self):
+        """Muestra la ventana de Google Photos por encima (o la arranca)."""
+        with self._lock:
+            self._recargar_si_cambio()
+            ventanas, pids = buscar_ventanas(self.ajustes)
+            if ventanas:
+                self._marcar_corriendo(ventanas)
+                for v in ventanas:
+                    mostrar_ventana(v["hwnd"])
+                self.mostrada_por_usuario = True
+                self.registro.escribir(
+                    "Ventana de Google Photos mostrada (desde el menú)."
+                )
+                self._avisar()
+                return True
+            self.mostrada_por_usuario = True
+            ok = self._arrancar(self.ajustes, mostrar=True)
+            if not ok:
+                self.mostrada_por_usuario = False
+            return ok
+
+    def esconder(self):
+        """Esconde la ventana de Google Photos ahora mismo."""
+        with self._lock:
+            ventanas, _pids = buscar_ventanas(self.ajustes)
+            self.mostrada_por_usuario = False
+            for v in ventanas:
+                if esconder_ventana(v["hwnd"]):
+                    self.registro.escribir(
+                        f"Ventana de Google Photos escondida "
+                        f"(desde el menú, PID {v['pid']})."
+                    )
+            self._avisar()
+            return bool(ventanas)
+
+    def alternar_pausa(self):
+        with self._lock:
+            self.pausado = not self.pausado
+            self.registro.escribir(
+                "Vigilancia pausada." if self.pausado
+                else "Vigilancia reanudada."
+            )
+            self._avisar()
+        self._despertar.set()
+        return self.pausado
+
+    def texto_estado(self):
+        with self._lock:
+            if self.pausado:
+                return "Estado: vigilancia pausada"
+            if self.corriendo and self.desde:
+                return f"Estado: corriendo desde {self.desde:%d/%m %H:%M}"
+            if self.corriendo:
+                return "Estado: corriendo"
+            return "Estado: no está corriendo"
+
+    def bucle(self):
+        self.registro.escribir(
+            f"{APP} {VERSION} iniciado. Revisa cada {self.intervalo()} s."
+        )
+        while not self._parar.is_set():
+            if not self.pausado:
+                try:
+                    self.ciclo()
+                except Exception as error:  # nunca debe caerse la vigilancia
+                    self.registro.escribir(f"Error en la vigilancia: {error!r}")
+            fin = time.time() + self.intervalo()
+            while not self._parar.is_set():
+                restante = fin - time.time()
+                if restante <= 0:
+                    break
+                if self._despertar.wait(min(0.5, restante)):
+                    self._despertar.clear()
+                    break
+
+    def detener(self):
+        if self._parar.is_set():
+            return
+        self._parar.set()
+        self._despertar.set()
+        self.registro.escribir(f"{APP} cerrado.")
+
+
+# --- Bandeja del sistema --------------------------------------------------
+
+def cargar_imagen():
+    from PIL import Image
+    ruta = carpeta_origen() / "icono.ico"
+    if ruta.exists():
+        try:
+            with Image.open(ruta) as imagen:
+                try:
+                    imagen.size = max(imagen.ico.sizes())
+                except (AttributeError, ValueError):
+                    pass
+                return imagen.convert("RGBA").copy()
+        except Exception:
+            pass
+    try:
+        from crear_icono import dibujar_escudo
+        return dibujar_escudo(256)
+    except Exception:
+        return Image.new("RGBA", (64, 64), (29, 78, 216, 255))
+
+
+def ejecutar():
+    if mutex_exclusivo() is None:
+        aviso(APP, "PhotoGuardian ya está abierto.\nBúscalo junto al reloj.")
+        return 0
+
+    import pystray
+
+    registro = Registro(ruta_registro())
+    guardian = Guardian(registro)
+    icono_caja = {}
+
+    def notificar(icono, mensaje):
+        try:
+            icono.notify(mensaje, APP)
+        except Exception:
+            pass
+
+    def en_hilo(trabajo, icono, avisar_si_falla=False):
+        def correr():
+            try:
+                resultado = trabajo()
+                if avisar_si_falla and resultado is False:
+                    notificar(
+                        icono,
+                        "No se pudo abrir Google Photos. Revisa el registro.",
+                    )
+            except Exception as error:
+                registro.escribir(f"Error en una acción del menú: {error!r}")
+            finally:
+                try:
+                    icono.update_menu()
+                except Exception:
+                    pass
+        threading.Thread(target=correr, daemon=True).start()
+
+    def accion_abrir(icono, _item):
+        en_hilo(guardian.abrir, icono, avisar_si_falla=True)
+
+    def accion_esconder(icono, _item):
+        def trabajo():
+            if not guardian.esconder():
+                notificar(icono, "Google Photos no está corriendo.")
+            return True
+        en_hilo(trabajo, icono)
+
+    def accion_pausa(_icono, _item):
+        guardian.alternar_pausa()
+
+    def accion_inicio(_icono, _item):
+        activar_inicio_windows(not inicio_windows_activo())
+
+    def accion_registro(_icono, _item):
+        ruta = ruta_registro()
+        try:
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            ruta.touch(exist_ok=True)
+        except OSError as error:
+            registro.escribir(f"No se pudo abrir el registro: {error}")
+            return
+        try:
+            # Se abre Notepad con la ruta exacta de registro.log, sin depender
+            # de la asociación de archivos .log.
+            subprocess.Popen(["notepad.exe", str(ruta)], close_fds=True)
+        except OSError:
+            try:
+                os.startfile(str(ruta))
+            except OSError as error:
+                registro.escribir(f"No se pudo abrir el registro: {error}")
+
+    def accion_salir(icono, _item):
+        guardian.detener()
+        icono.stop()
+
+    def texto_pausa(_item):
+        return "Reanudar vigilancia" if guardian.pausado else "Pausar vigilancia"
+
+    menu = pystray.Menu(
+        pystray.MenuItem("Abrir Google Photos", accion_abrir, default=True),
+        pystray.MenuItem("Esconder Google Photos", accion_esconder),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem(texto_pausa, accion_pausa),
+        pystray.MenuItem(
+            "Iniciar con Windows", accion_inicio,
+            checked=lambda _item: inicio_windows_activo(),
+        ),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem(
+            lambda _item: guardian.texto_estado(), None, enabled=False
+        ),
+        pystray.MenuItem("Abrir registro", accion_registro),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Salir", accion_salir),
+    )
+    icono = pystray.Icon(
+        APP, cargar_imagen(), f"{APP} — cuida de Google Photos", menu
+    )
+    icono_caja["icono"] = icono
+    guardian.al_cambiar = lambda: icono.update_menu()
+
+    def preparar(icono_listo):
+        icono_listo.visible = True
+        threading.Thread(target=guardian.bucle, daemon=True).start()
+
+    icono.run(setup=preparar)
+    guardian.detener()
+    return 0
+
+
+def main():
+    sys.exit(ejecutar())
+
+
+if __name__ == "__main__":
+    main()
