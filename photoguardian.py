@@ -17,8 +17,10 @@ import winreg
 from datetime import datetime
 from pathlib import Path
 
+from idioma import t
+
 APP = "PhotoGuardian"
-VERSION = "1.0"
+VERSION = "1.1"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -147,7 +149,7 @@ def cargar_ajustes(registro=None, crear=True):
                     encoding="utf-8",
                 )
                 if registro:
-                    registro.escribir(f"Ajustes creados en {ruta}")
+                    registro.escribir(t("log_ajustes_creados", ruta=ruta))
             except OSError:
                 pass
         return datos
@@ -157,9 +159,7 @@ def cargar_ajustes(registro=None, crear=True):
             raise ValueError("el archivo no tiene el formato esperado")
     except (OSError, ValueError) as error:
         if registro:
-            registro.escribir(
-                f"No se pudo leer {ruta} ({error}). Se usan los ajustes por defecto."
-            )
+            registro.escribir(t("log_ajustes_error", ruta=ruta, error=error))
         return dict(AJUSTES_POR_DEFECTO)
     final = dict(AJUSTES_POR_DEFECTO)
     final.update(datos)
@@ -329,10 +329,10 @@ def lanzar_pwa(ajustes):
     """Abre la app de Google Photos con Chrome. Lanza OSError si no puede."""
     app_id = str(ajustes.get("app_id") or "").strip()
     if not app_id:
-        raise OSError("falta 'app_id' en los ajustes")
+        raise OSError(t("falta_app_id"))
     exe = ruta_chrome(ajustes)
     if exe is None:
-        raise OSError("no se encontró chrome.exe; indica 'ruta_chrome' en los ajustes")
+        raise OSError(t("falta_chrome"))
     argumentos = [str(exe)]
     perfil = str(ajustes.get("perfil") or "").strip()
     if perfil:
@@ -449,7 +449,7 @@ class Guardian:
         if mtime != self._mtime:
             self._mtime = mtime
             self.ajustes = cargar_ajustes(self.registro)
-            self.registro.escribir("Ajustes recargados.")
+            self.registro.escribir(t("log_ajustes_recargados"))
 
     def intervalo(self):
         return _entero(self.ajustes.get("intervalo_segundos"), 60, 5)
@@ -465,10 +465,10 @@ class Guardian:
         self.corriendo = True
         self.ventana_hwnd = clave
         self.desde = datetime.now()
-        self.registro.escribir(
-            f"Google Photos está corriendo (PID {ventanas[0]['pid']}), "
-            f"ventana abierta desde {self.desde:%d/%m %H:%M}."
-        )
+        self.registro.escribir(t(
+            "log_corriendo", pid=ventanas[0]["pid"],
+            fecha=f"{self.desde:%d/%m %H:%M}",
+        ))
         self._avisar()
 
     def _arrancar(self, ajustes, mostrar=False):
@@ -477,15 +477,14 @@ class Guardian:
             lanzar_pwa(ajustes)
         except (OSError, ValueError) as error:
             self.ultimo_error = str(error)
-            self.registro.escribir(f"No se pudo arrancar Google Photos: {error}")
+            self.registro.escribir(t("log_no_arranca", error=error))
             self._avisar()
             return False
         ventanas = esperar_ventanas(ajustes, self.espera(), self._parar)
         if not ventanas:
-            self.ultimo_error = "la ventana no apareció"
+            self.ultimo_error = t("ventana_no_aparecio")
             self.registro.escribir(
-                f"Se lanzó Google Photos, pero su ventana no apareció "
-                f"en {self.espera()} s."
+                t("log_ventana_no_aparece", segundos=self.espera())
             )
             self._avisar()
             return False
@@ -496,15 +495,11 @@ class Guardian:
         if mostrar:
             for v in ventanas:
                 mostrar_ventana(v["hwnd"])
-            self.registro.escribir(
-                f"Google Photos arrancado y mostrado (PID {pid})."
-            )
+            self.registro.escribir(t("log_arrancado_mostrado", pid=pid))
         else:
             for v in ventanas:
                 esconder_ventana(v["hwnd"])
-            self.registro.escribir(
-                f"Google Photos arrancado y escondido (PID {pid})."
-            )
+            self.registro.escribir(t("log_arrancado_escondido", pid=pid))
         self._avisar()
         return True
 
@@ -523,16 +518,13 @@ class Guardian:
                     if v["visible"] and esconder_ventana(v["hwnd"]):
                         escondidas += 1
                         self.registro.escribir(
-                            f"Ventana de Google Photos escondida "
-                            f"(PID {v['pid']})."
+                            t("log_ventana_escondida", pid=v["pid"])
                         )
                 if escondidas:
                     self._avisar()
                 return
             if self.corriendo:
-                self.registro.escribir(
-                    "Google Photos ya no está corriendo; se intenta arrancar."
-                )
+                self.registro.escribir(t("log_ya_no_corriendo"))
             self.corriendo = False
             self.desde = None
             self.ventana_hwnd = None
@@ -550,9 +542,7 @@ class Guardian:
                 for v in ventanas:
                     mostrar_ventana(v["hwnd"])
                 self.mostrada_por_usuario = True
-                self.registro.escribir(
-                    "Ventana de Google Photos mostrada (desde el menú)."
-                )
+                self.registro.escribir(t("log_mostrada_menu"))
                 self._avisar()
                 return True
             self.mostrada_por_usuario = True
@@ -569,8 +559,7 @@ class Guardian:
             for v in ventanas:
                 if esconder_ventana(v["hwnd"]):
                     self.registro.escribir(
-                        f"Ventana de Google Photos escondida "
-                        f"(desde el menú, PID {v['pid']})."
+                        t("log_escondida_menu", pid=v["pid"])
                     )
             self._avisar()
             return bool(ventanas)
@@ -579,8 +568,7 @@ class Guardian:
         with self._lock:
             self.pausado = not self.pausado
             self.registro.escribir(
-                "Vigilancia pausada." if self.pausado
-                else "Vigilancia reanudada."
+                t("log_pausada") if self.pausado else t("log_reanudada")
             )
             self._avisar()
         self._despertar.set()
@@ -589,23 +577,28 @@ class Guardian:
     def texto_estado(self):
         with self._lock:
             if self.pausado:
-                return "Estado: vigilancia pausada"
+                return t("estado_pausada")
             if self.corriendo and self.desde:
-                return f"Estado: corriendo desde {self.desde:%d/%m %H:%M}"
+                return t(
+                    "estado_corriendo_desde", fecha=f"{self.desde:%d/%m %H:%M}"
+                )
             if self.corriendo:
-                return "Estado: corriendo"
-            return "Estado: no está corriendo"
+                return t("estado_corriendo")
+            return t("estado_no_corriendo")
 
     def bucle(self):
-        self.registro.escribir(
-            f"{APP} {VERSION} iniciado. Revisa cada {self.intervalo()} s."
-        )
+        self.registro.escribir(t(
+            "log_iniciado", app=APP, version=VERSION,
+            segundos=self.intervalo(),
+        ))
         while not self._parar.is_set():
             if not self.pausado:
                 try:
                     self.ciclo()
                 except Exception as error:  # nunca debe caerse la vigilancia
-                    self.registro.escribir(f"Error en la vigilancia: {error!r}")
+                    self.registro.escribir(
+                        t("log_error_vigilancia", error=repr(error))
+                    )
             fin = time.time() + self.intervalo()
             while not self._parar.is_set():
                 restante = fin - time.time()
@@ -620,7 +613,7 @@ class Guardian:
             return
         self._parar.set()
         self._despertar.set()
-        self.registro.escribir(f"{APP} cerrado.")
+        self.registro.escribir(t("log_cerrado", app=APP))
 
 
 # --- Bandeja del sistema --------------------------------------------------
@@ -647,7 +640,7 @@ def cargar_imagen():
 
 def ejecutar():
     if mutex_exclusivo() is None:
-        aviso(APP, "PhotoGuardian ya está abierto.\nBúscalo junto al reloj.")
+        aviso(APP, t("ya_abierto"))
         return 0
 
     import pystray
@@ -667,12 +660,11 @@ def ejecutar():
             try:
                 resultado = trabajo()
                 if avisar_si_falla and resultado is False:
-                    notificar(
-                        icono,
-                        "No se pudo abrir Google Photos. Revisa el registro.",
-                    )
+                    notificar(icono, t("no_abrir"))
             except Exception as error:
-                registro.escribir(f"Error en una acción del menú: {error!r}")
+                registro.escribir(
+                    t("log_error_menu", error=repr(error))
+                )
             finally:
                 try:
                     icono.update_menu()
@@ -686,7 +678,7 @@ def ejecutar():
     def accion_esconder(icono, _item):
         def trabajo():
             if not guardian.esconder():
-                notificar(icono, "Google Photos no está corriendo.")
+                notificar(icono, t("no_corriendo"))
             return True
         en_hilo(trabajo, icono)
 
@@ -702,7 +694,7 @@ def ejecutar():
             ruta.parent.mkdir(parents=True, exist_ok=True)
             ruta.touch(exist_ok=True)
         except OSError as error:
-            registro.escribir(f"No se pudo abrir el registro: {error}")
+            registro.escribir(t("log_error_registro", error=error))
             return
         try:
             # Se abre Notepad con la ruta exacta de registro.log, sin depender
@@ -712,34 +704,34 @@ def ejecutar():
             try:
                 os.startfile(str(ruta))
             except OSError as error:
-                registro.escribir(f"No se pudo abrir el registro: {error}")
+                registro.escribir(t("log_error_registro", error=error))
 
     def accion_salir(icono, _item):
         guardian.detener()
         icono.stop()
 
     def texto_pausa(_item):
-        return "Reanudar vigilancia" if guardian.pausado else "Pausar vigilancia"
+        return t("menu_reanudar") if guardian.pausado else t("menu_pausar")
 
     menu = pystray.Menu(
-        pystray.MenuItem("Abrir Google Photos", accion_abrir, default=True),
-        pystray.MenuItem("Esconder Google Photos", accion_esconder),
+        pystray.MenuItem(t("menu_abrir"), accion_abrir, default=True),
+        pystray.MenuItem(t("menu_esconder"), accion_esconder),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(texto_pausa, accion_pausa),
         pystray.MenuItem(
-            "Iniciar con Windows", accion_inicio,
+            t("menu_inicio"), accion_inicio,
             checked=lambda _item: inicio_windows_activo(),
         ),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(
             lambda _item: guardian.texto_estado(), None, enabled=False
         ),
-        pystray.MenuItem("Abrir registro", accion_registro),
+        pystray.MenuItem(t("menu_registro"), accion_registro),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Salir", accion_salir),
+        pystray.MenuItem(t("menu_salir"), accion_salir),
     )
     icono = pystray.Icon(
-        APP, cargar_imagen(), f"{APP} — cuida de Google Photos", menu
+        APP, cargar_imagen(), t("tooltip", app=APP), menu
     )
     icono_caja["icono"] = icono
     guardian.al_cambiar = lambda: icono.update_menu()

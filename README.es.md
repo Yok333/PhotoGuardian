@@ -14,6 +14,8 @@ Google Photos para Windows se puede instalar como app desde Chrome. Su respaldo 
 - **No necesita administrador.** Se instala por usuario.
 - **Nunca abre dos copias.** Si Google Photos ya está corriendo, no hace nada.
 
+La interfaz de la app y del instalador usa el idioma de pantalla de Windows: español o inglés. Si Windows está en otro idioma, la interfaz va en inglés. Se puede forzar con la variable `PHOTOGUARDIAN_IDIOMA=es` o `en`.
+
 ## Instalar
 
 1. Descarga [PhotoGuardian-Setup.exe](https://github.com/Yok333/PhotoGuardian/releases/latest/download/PhotoGuardian-Setup.exe) y ábrelo.
@@ -98,7 +100,8 @@ python compilar.py
 | `compilar.py` | Compila la app y el instalador. |
 | `crear_icono.py` | Dibuja el icono. |
 | `icono.ico`, `escudo.png` | El escudo. |
-| `README.txt` | Guía breve que se instala junto a la app. |
+| `README.txt` | Guía breve bilingüe que se instala junto a la app. |
+| `idioma.py` | Idioma de la interfaz: español o inglés, según Windows. |
 
 ## Licencia
 

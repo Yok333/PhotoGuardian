@@ -14,13 +14,13 @@ Google Photos for Windows can be installed as an app from Chrome. Its automatic 
 - **No administrator needed.** It installs per user.
 - **Never two copies.** If Google Photos is already running, it does nothing.
 
-> The app's own interface is in Spanish for now.
+> The app and installer interface follow the Windows display language: Spanish or English. Any other language uses English. To force one, set the environment variable `PHOTOGUARDIAN_IDIOMA=es` or `en`.
 
 ## Install
 
 1. Download [PhotoGuardian-Setup.exe](https://github.com/Yok333/PhotoGuardian/releases/latest/download/PhotoGuardian-Setup.exe) and run it.
-2. Click **Instalar** (Install). You can tick "Crear acceso directo en el Escritorio" (desktop shortcut) and "Arrancar solo al iniciar Windows" (start with Windows).
-3. Click **Abrir PhotoGuardian** (Open PhotoGuardian). A blue shield appears next to the clock.
+2. Click **Install**. You can tick "Create Desktop shortcut" and "Start with Windows".
+3. Click **Open PhotoGuardian**. A blue shield appears next to the clock.
 
 PhotoGuardian needs the Google Photos app installed from Chrome. If you don't have it, open Google Photos in Chrome and choose "Install page as app" ("Instalar página como aplicación").
 
@@ -40,13 +40,13 @@ To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can also 
 
 | Item | What it does |
 | --- | --- |
-| Abrir Google Photos (Open) | Brings the window to the front. If it was not running, it starts it and leaves it visible until you click "Esconder" or quit the app. |
-| Esconder Google Photos (Hide) | Hides the window right away. |
-| Pausar vigilancia / Reanudar (Pause / Resume) | Stops checking and launching without closing PhotoGuardian. |
-| Iniciar con Windows (Start with Windows) | Turns automatic startup on or off. |
-| Estado (Status) | Shows whether Google Photos is running and since when its window has been open. |
-| Abrir registro (Open log) | Opens the log file. |
-| Salir (Quit) | Closes PhotoGuardian (Google Photos stays running and hidden). |
+| Open Google Photos | Brings the window to the front. If it was not running, it starts it and leaves it visible until you click "Hide Google Photos" or quit the app. |
+| Hide Google Photos | Hides the window right away. |
+| Pause monitoring / Resume monitoring | Stops checking and launching without closing PhotoGuardian. |
+| Start with Windows | Turns automatic startup on or off. |
+| Status | Shows whether Google Photos is running and since when its window has been open. |
+| Open log | Opens the log file. |
+| Quit | Closes PhotoGuardian (Google Photos stays running and hidden). |
 
 Double-clicking the shield also opens Google Photos.
 
@@ -100,7 +100,8 @@ python compilar.py
 | `compilar.py` | Builds the app and the installer. |
 | `crear_icono.py` | Draws the icon. |
 | `icono.ico`, `escudo.png` | The shield. |
-| `README.txt` | Short Spanish guide installed next to the app. |
+| `README.txt` | Short bilingual guide installed next to the app. |
+| `idioma.py` | Interface language: Spanish or English, from Windows. |
 | `README.es.md` | Spanish README. |
 
 ## License

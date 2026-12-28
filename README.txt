@@ -1,4 +1,4 @@
-PhotoGuardian 1.0
+PhotoGuardian 1.1
 =================
 
 PhotoGuardian vigila que la app oficial de Google Photos (instalada como
@@ -7,6 +7,9 @@ de carpetas nunca se detenga.
 
 No sube fotos, no toca archivos y no pide cuentas ni contraseñas. Solo abre
 y esconde la app oficial. No necesita administrador.
+
+La interfaz usa el idioma de pantalla de Windows: español o inglés. Si
+Windows está en otro idioma, la interfaz va en inglés.
 
 
 INSTALAR
@@ -72,6 +75,7 @@ cambios se aplican en la siguiente revisión, sin reiniciar.
 - intervalo_segundos: cada cuánto revisa (mínimo 5).
 - espera_arranque_segundos: cuánto espera a que aparezca la ventana
   después de arrancarla (mínimo 3).
+- Para forzar el idioma: variable de entorno PHOTOGUARDIAN_IDIOMA=es o en.
 
 
 REGISTRO
@@ -82,11 +86,90 @@ ventana, cuándo se pausó la vigilancia y cualquier error. Si pasa de
 512 KB, se guarda el anterior como registro.log.1.
 
 
-ARCHIVOS
+=====================================================================
+ENGLISH
+=====================================================================
+
+PhotoGuardian 1.1
+-----------------
+
+PhotoGuardian makes sure the official Google Photos app (installed as an
+app from Chrome) is always running and hidden, so its folder backup never
+stops.
+
+It does not upload photos, does not touch files, and does not ask for
+accounts or passwords. It only opens and hides the official app. No
+administrator needed.
+
+The interface follows the Windows display language: Spanish or English.
+Any other language uses English.
+
+INSTALL
+-------
+1. Open "PhotoGuardian Setup.exe".
+2. Click "Install". You can tick "Create Desktop shortcut" and
+   "Start with Windows".
+3. Click "Open PhotoGuardian". You will see a blue shield next to the
+   clock.
+
+To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can
+also run "Uninstall PhotoGuardian.exe" in the install folder.
+
+HOW IT WORKS
+------------
+- Every 60 seconds it checks whether the Google Photos window exists.
+- It finds it by window title, or by the Chrome process started with the
+  PWA app-id.
+- If it is not running, it starts it with Chrome and hides the window: no
+  taskbar button.
+- If it is already running, it does nothing (never two copies).
+- If the window is visible, it hides it, unless you opened it yourself
+  from the menu.
+
+MENU (right-click the shield)
+-----------------------------
+- Open Google Photos: shows the window on top. If it was not running, it
+  starts it and leaves it visible until you click "Hide" or quit the app.
+- Hide Google Photos: hides the window right now.
+- Pause monitoring / Resume: stops checking and starting without closing
+  PhotoGuardian.
+- Start with Windows: turns automatic startup on or off.
+- Status: says whether Google Photos is running and since when its window
+  has been open.
+- Open log: opens the log file.
+- Quit: closes PhotoGuardian (Google Photos stays running and hidden).
+
+Double-clicking the shield also opens Google Photos.
+
+SETTINGS
 --------
-- PhotoGuardian.exe .......... la app (bandeja del sistema)
-- PhotoGuardian Setup.exe .... el instalador (sirve también para actualizar)
-- icono.ico, escudo.png ...... el escudo
-- compilar.py ................ compila la app y el instalador
-- crear_icono.py ............. dibuja el icono
-- instalador.py .............. código del instalador
+File: %APPDATA%\PhotoGuardian\ajustes.json
+Created the first time. Edit it with Notepad; changes apply on the next
+check, no restart needed.
+
+{
+  "app_id": "ncmjhecbjeaamljdfahankockkkdmedg",
+  "titulo_ventana": "Google Photos",
+  "perfil": "Default",
+  "ruta_chrome": "",
+  "intervalo_segundos": 60,
+  "espera_arranque_segundos": 20
+}
+
+- app_id: Google Photos app identifier in Chrome (from the shortcut's
+  --app-id=...). Leave empty to detect by title only.
+- titulo_ventana: text the window title must contain. You can list several,
+  separated by commas.
+- perfil: Chrome profile (for example "Default" or "Profile 1").
+- ruta_chrome: path to chrome.exe. If empty, it is found automatically.
+- intervalo_segundos: how often it checks (minimum 5).
+- espera_arranque_segundos: how long it waits for the window after
+  launching (minimum 3).
+- To force the language: environment variable PHOTOGUARDIAN_IDIOMA=en or es.
+
+LOG
+---
+File: %APPDATA%\PhotoGuardian\registro.log
+Records with date and time when Google Photos started, when its window was
+hidden, when monitoring was paused, and any error. Above 512 KB, the
+previous file is kept as registro.log.1.

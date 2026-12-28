@@ -16,9 +16,10 @@ import tkinter as tk
 import winreg
 from pathlib import Path
 
+from idioma import t
+
 APP = "PhotoGuardian"
-VERSION = "1.0"
-LEMA = "SIEMPRE ABIERTO · SIEMPRE ESCONDIDO"
+VERSION = "1.1"
 EXE_APP = "PhotoGuardian.exe"
 EXE_QUITAR = "Uninstall PhotoGuardian.exe"
 ARCHIVOS = ("PhotoGuardian.exe", "icono.ico", "README.txt")
@@ -97,7 +98,7 @@ def crear_acceso(destino, exe):
         f"$s.TargetPath = '{exe}'\n"
         f"$s.WorkingDirectory = '{exe.parent}'\n"
         f"$s.IconLocation = '{exe},0'\n"
-        f"$s.Description = '{APP} — cuida de Google Photos'\n"
+        f"$s.Description = '{t('acceso_desc', app=APP)}'\n"
         "$s.Save()\n"
     )
     try:
@@ -238,7 +239,7 @@ def instalar(destino, acceso_escritorio, inicio_windows=True):
             shutil.copy2(archivo, destino / nombre)
             copiados += 1
     if not exe.exists():
-        raise OSError(f"Falta {EXE_APP} dentro del instalador")
+        raise OSError(t("falta_exe", exe=EXE_APP))
     quitar = destino / EXE_QUITAR
     if getattr(sys, "frozen", False):
         # El propio instalador sirve de desinstalador. Si ya se está
@@ -327,7 +328,8 @@ class Ventana:
         self.destino = carpeta_app()
         self.raiz = tk.Tk()
         self.raiz.title(
-            f"Quitar {APP}" if quitar else f"Instalador de {APP}"
+            t("titulo_quitar", app=APP) if quitar
+            else t("titulo_instalar", app=APP)
         )
         self.raiz.configure(bg=FONDO)
         self.raiz.resizable(False, False)
@@ -354,23 +356,21 @@ class Ventana:
             )
             tk.Label(marco, image=self._imagen, bg=TARJETA).pack(anchor="w")
         tk.Label(
-            marco, text=LEMA, bg=TARJETA, fg=ACENTO,
+            marco, text=t("lema"), bg=TARJETA, fg=ACENTO,
             font=("Segoe UI", 9, "bold"), anchor="w",
         ).pack(anchor="w", pady=(6, 0))
         tk.Label(
             marco,
-            text=f"Quitar {APP} de este equipo" if self.quitar
-            else f"Instalar {APP} para este usuario",
+            text=t("quitar_de_equipo", app=APP) if self.quitar
+            else t("instalar_para_usuario", app=APP),
             bg=TARJETA, fg=TEXTO, font=("Segoe UI", 15, "bold"), anchor="w",
         ).pack(anchor="w", pady=(10, 4))
         tk.Label(
             marco,
             text=(
-                "Se quita la app y sus accesos. Tus ajustes y tu registro "
-                "se pueden conservar."
+                t("desc_quitar")
                 if self.quitar
-                else "Cuida de que Google Photos siga abierto y escondido "
-                "para que su respaldo no se detenga."
+                else t("desc_instalar")
             ),
             bg=TARJETA, fg=TEXTO_SUAVE, font=("Segoe UI", 9), anchor="w",
             justify="left", wraplength=470,
@@ -385,7 +385,7 @@ class Ventana:
             self.var_botones = tk.BooleanVar(value=False)
             tk.Checkbutton(
                 marco,
-                text="Borrar también los ajustes y el registro",
+                text=t("chk_borrar_datos"),
                 variable=self.var_botones, bg=TARJETA, fg=TEXTO,
                 selectcolor=FONDO, activebackground=TARJETA,
                 activeforeground=TEXTO, anchor="w", font=("Segoe UI", 9),
@@ -394,7 +394,7 @@ class Ventana:
         else:
             tk.Checkbutton(
                 marco,
-                text="Crear acceso directo en el Escritorio",
+                text=t("chk_escritorio"),
                 variable=self.var_escritorio, bg=TARJETA, fg=TEXTO,
                 selectcolor=FONDO, activebackground=TARJETA,
                 activeforeground=TEXTO, anchor="w", font=("Segoe UI", 9),
@@ -402,7 +402,7 @@ class Ventana:
             ).pack(anchor="w")
             tk.Checkbutton(
                 marco,
-                text="Arrancar solo al iniciar Windows",
+                text=t("chk_inicio"),
                 variable=self.var_inicio, bg=TARJETA, fg=TEXTO,
                 selectcolor=FONDO, activebackground=TARJETA,
                 activeforeground=TEXTO, anchor="w", font=("Segoe UI", 9),
@@ -416,14 +416,15 @@ class Ventana:
         botones = tk.Frame(marco, bg=TARJETA)
         botones.pack(fill="x", pady=(14, 0))
         self.boton = tk.Button(
-            botones, text="Quitar" if self.quitar else "Instalar",
+            botones, text=t("btn_quitar") if self.quitar else t("btn_instalar"),
             command=self._hacer, bg=ACENTO, fg=ACENTO_TEXTO, bd=0,
             activebackground=ACENTO_CLARO, activeforeground=ACENTO_TEXTO,
             font=("Segoe UI", 10, "bold"), padx=18, pady=6, cursor="hand2",
         )
         self.boton.pack(side="right")
         self.boton_abrir = tk.Button(
-            botones, text=f"Abrir {APP}", command=self._abrir, bg="#16324d",
+            botones, text=t("btn_abrir", app=APP), command=self._abrir,
+            bg="#16324d",
             fg=TEXTO, bd=0, activebackground="#1d4563", activeforeground=TEXTO,
             font=("Segoe UI", 10), padx=14, pady=6, cursor="hand2",
             state="disabled",
@@ -448,17 +449,16 @@ class Ventana:
                     self.var_inicio.get(),
                 )
                 self.estado.configure(
-                    text=(
-                        f"{APP} se instaló. Pulsa «Abrir {APP}» para empezar; "
-                        f"verás el escudo junto al reloj."
-                    )
+                    text=t("instalado", app=APP)
                 )
                 self.boton_abrir.configure(state="normal")
         except OSError as error:
-            self.estado.configure(text=f"No se pudo hacer: {error}")
+            self.estado.configure(text=t("error_hacer", error=error))
             self.boton.configure(state="normal")
             return
-        self.boton.configure(text="Cerrar", state="normal", command=self._cerrar)
+        self.boton.configure(
+            text=t("btn_cerrar"), state="normal", command=self._cerrar
+        )
 
     def _quitar(self):
         propio = Path(sys.executable) if getattr(sys, "frozen", False) else None
@@ -477,7 +477,7 @@ class Ventana:
             except OSError:
                 queda_dentro = False
         quitar_archivos(self.destino, propio if queda_dentro else None)
-        self.estado.configure(text=f"{APP} se quitó del equipo.")
+        self.estado.configure(text=t("quitado", app=APP))
         self.boton_abrir.pack_forget()
         if queda_dentro:
             limpiar_carpeta(self.destino)
@@ -490,7 +490,7 @@ class Ventana:
         try:
             subprocess.Popen([str(exe), "--tray"], cwd=str(self.destino))
         except OSError as error:
-            self.estado.configure(text=f"No se pudo abrir {APP}: {error}")
+            self.estado.configure(text=t("error_abrir", app=APP, error=error))
 
 
 def aviso(titulo, texto, error=False):
@@ -526,7 +526,10 @@ def instalar_silencioso(destino=None, acceso_escritorio=True, inicio_windows=Tru
     try:
         instalar(destino, acceso_escritorio, inicio_windows)
     except OSError as error:
-        aviso(f"Instalador de {APP}", f"No se pudo instalar {APP}: {error}", True)
+        aviso(
+            t("titulo_instalar", app=APP),
+            t("error_instalar", app=APP, error=error), True,
+        )
         return 1
     return 0
 
@@ -553,7 +556,10 @@ def desinstalar_silencioso(destino=None, borrar_datos_usuario=False):
         if queda_dentro:
             limpiar_carpeta(destino)
     except OSError as error:
-        aviso(f"Quitar {APP}", f"No se pudo quitar {APP}: {error}", True)
+        aviso(
+            t("titulo_quitar", app=APP),
+            t("error_quitar", app=APP, error=error), True,
+        )
         return 1
     return 0
 
