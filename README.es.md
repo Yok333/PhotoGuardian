@@ -16,6 +16,14 @@ Google Photos para Windows se puede instalar como app desde Chrome. Su respaldo 
 
 La interfaz de la app y del instalador usa el idioma de pantalla de Windows: español o inglés. Si Windows está en otro idioma, la interfaz va en inglés. Se puede forzar con la variable `PHOTOGUARDIAN_IDIOMA=es` o `en`.
 
+## Capturas
+
+| Instalador | Menú del escudo (clic derecho) |
+| --- | --- |
+| ![Ventana del instalador de PhotoGuardian](docs/installer-es.png) | ![Menú de la bandeja de PhotoGuardian](docs/menu-es.png) |
+
+Las capturas en inglés están en [README.md](README.md#screenshots).
+
 ## Instalar
 
 1. Descarga [PhotoGuardian-Setup.exe](https://github.com/Yok333/PhotoGuardian/releases/latest/download/PhotoGuardian-Setup.exe) y ábrelo.
