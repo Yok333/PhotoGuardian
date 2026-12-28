@@ -1,56 +1,60 @@
 # PhotoGuardian
 
-![Escudo de PhotoGuardian](escudo.png)
+![PhotoGuardian shield](escudo.png)
 
-Mantiene abierta y escondida la app oficial de Google Photos en Windows para que el respaldo de carpetas nunca se detenga.
+*[Leer en español](README.es.md)*
 
-Google Photos para Windows se puede instalar como app desde Chrome. Su respaldo automático de carpetas solo funciona mientras la app está abierta. PhotoGuardian la vigila cada 60 segundos: si se cerró, la vuelve a abrir y esconde su ventana. No aparece una ventana ni un icono extra en la barra de tareas: solo un escudo azul junto al reloj.
+Keeps the official Google Photos app for Windows **running and hidden**, so its folder backup never stops.
 
-- **No sube fotos.** Solo abre y esconde la app oficial de Google Photos.
-- **No toca archivos.** No lee ni copia tus fotos.
-- **No pide cuentas ni contraseñas.** Usa la sesión que ya tienes en Chrome.
-- **No necesita administrador.** Se instala por usuario.
-- **Nunca abre dos copias.** Si Google Photos ya está corriendo, no hace nada.
+Google Photos for Windows can be installed as an app from Chrome. Its automatic folder backup only works while the app is open. PhotoGuardian checks every 60 seconds: if the app was closed, it opens it again and hides its window. No window pops up and no extra taskbar button appears — just a blue shield next to the clock.
 
-## Instalar
+- **It does not upload photos.** It only opens and hides the official Google Photos app.
+- **It does not touch your files.** It never reads or copies your photos.
+- **It does not ask for accounts or passwords.** It uses the session you already have in Chrome.
+- **No administrator needed.** It installs per user.
+- **Never two copies.** If Google Photos is already running, it does nothing.
 
-1. Descarga [PhotoGuardian-Setup.exe](https://github.com/Yok333/PhotoGuardian/releases/latest/download/PhotoGuardian-Setup.exe) y ábrelo.
-2. Pulsa **Instalar**. Puedes marcar "Crear acceso directo en el Escritorio" y "Arrancar solo al iniciar Windows".
-3. Pulsa **Abrir PhotoGuardian**. Verás un escudo azul junto al reloj.
+> The app's own interface is in Spanish for now.
 
-PhotoGuardian necesita que la app de Google Photos ya esté instalada desde Chrome. Si no la tienes, ábrela desde Google Photos en Chrome y elige "Instalar página como aplicación".
+## Install
 
-> El archivo no tiene firma de código, así que Windows SmartScreen puede pedir confirmación: pulsa "Más información" y luego "Ejecutar de todas formas". Puedes comprobar el archivo con [SUMAS.txt](SUMAS.txt) (`certutil -hashfile "PhotoGuardian-Setup.exe" SHA256`).
+1. Download [PhotoGuardian-Setup.exe](https://github.com/Yok333/PhotoGuardian/releases/latest/download/PhotoGuardian-Setup.exe) and run it.
+2. Click **Instalar** (Install). You can tick "Crear acceso directo en el Escritorio" (desktop shortcut) and "Arrancar solo al iniciar Windows" (start with Windows).
+3. Click **Abrir PhotoGuardian** (Open PhotoGuardian). A blue shield appears next to the clock.
 
-Para quitarlo: Configuración de Windows > Aplicaciones > PhotoGuardian > Desinstalar. También puedes ejecutar `Uninstall PhotoGuardian.exe` en `%LOCALAPPDATA%\Programs\PhotoGuardian`.
+PhotoGuardian needs the Google Photos app installed from Chrome. If you don't have it, open Google Photos in Chrome and choose "Install page as app" ("Instalar página como aplicación").
 
-## Cómo funciona
+> The file is not code-signed, so Windows SmartScreen may ask for confirmation: click "More info" and then "Run anyway". You can check the file against [SUMAS.txt](SUMAS.txt) (`certutil -hashfile "PhotoGuardian-Setup.exe" SHA256`).
 
-- Cada 60 segundos revisa si la ventana de Google Photos existe.
-- La reconoce por el título de la ventana o por el proceso de Chrome que se abrió con el app-id de la app.
-- Si no está corriendo, la arranca con Chrome y esconde su ventana: no aparece en la barra de tareas.
-- Si ya corre, no hace nada.
-- Si está visible, la esconde, salvo que la hayas abierto tú desde el menú.
+To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can also run `Uninstall PhotoGuardian.exe` in `%LOCALAPPDATA%\Programs\PhotoGuardian`.
 
-## Menú (clic derecho en el escudo)
+## How it works
 
-| Opción | Qué hace |
+- Every 60 seconds it checks whether the Google Photos window exists.
+- It finds the window by title, or by the Chrome process started with the app's app-id.
+- If it is not running, it starts it with Chrome and hides the window: no taskbar button.
+- If it is already running, it does nothing.
+- If the window is visible, it hides it — unless you opened it yourself from the menu.
+
+## Menu (right-click the shield)
+
+| Item | What it does |
 | --- | --- |
-| Abrir Google Photos | Muestra la ventana por encima. Si no estaba corriendo, la arranca y la deja visible hasta que pulses "Esconder" o cierres la app. |
-| Esconder Google Photos | Esconde la ventana ahora mismo. |
-| Pausar vigilancia / Reanudar | Deja de revisar y arrancar sin cerrar PhotoGuardian. |
-| Iniciar con Windows | Activa o desactiva el arranque automático. |
-| Estado | Dice si Google Photos está corriendo y desde cuándo está abierta su ventana. |
-| Abrir registro | Abre el archivo de registro. |
-| Salir | Cierra PhotoGuardian (Google Photos sigue corriendo y escondido). |
+| Abrir Google Photos (Open) | Brings the window to the front. If it was not running, it starts it and leaves it visible until you click "Esconder" or quit the app. |
+| Esconder Google Photos (Hide) | Hides the window right away. |
+| Pausar vigilancia / Reanudar (Pause / Resume) | Stops checking and launching without closing PhotoGuardian. |
+| Iniciar con Windows (Start with Windows) | Turns automatic startup on or off. |
+| Estado (Status) | Shows whether Google Photos is running and since when its window has been open. |
+| Abrir registro (Open log) | Opens the log file. |
+| Salir (Quit) | Closes PhotoGuardian (Google Photos stays running and hidden). |
 
-Con doble clic en el escudo también se abre Google Photos.
+Double-clicking the shield also opens Google Photos.
 
-## Ajustes
+## Settings
 
-Archivo: `%APPDATA%\PhotoGuardian\ajustes.json`
+File: `%APPDATA%\PhotoGuardian\ajustes.json`
 
-Se crea solo la primera vez. Se puede editar con el Bloc de notas; los cambios se aplican en la siguiente revisión, sin reiniciar.
+It is created the first time. Edit it with Notepad; changes apply on the next check, no restart needed.
 
 ```json
 {
@@ -63,41 +67,42 @@ Se crea solo la primera vez. Se puede editar con el Bloc de notas; los cambios s
 }
 ```
 
-- `app_id`: identificador de la app de Google Photos en Chrome (el del acceso directo: `--app-id=...`). Déjalo vacío si quieres detectar solo por título.
-- `titulo_ventana`: texto que debe tener el título de la ventana. Puedes poner varios separados por comas.
-- `perfil`: perfil de Chrome (por ejemplo `Default` o `Profile 1`).
-- `ruta_chrome`: ruta de `chrome.exe`. Si está vacío, se busca solo.
-- `intervalo_segundos`: cada cuánto revisa (mínimo 5).
-- `espera_arranque_segundos`: cuánto espera a que aparezca la ventana después de arrancarla (mínimo 3).
+- `app_id`: Google Photos app identifier in Chrome (from the shortcut's `--app-id=...`). Leave it empty to detect by title only.
+- `titulo_ventana`: text the window title must contain. You can list several, separated by commas.
+- `perfil`: Chrome profile (for example `Default` or `Profile 1`).
+- `ruta_chrome`: path to `chrome.exe`. If empty, it is found automatically.
+- `intervalo_segundos`: how often it checks (minimum 5).
+- `espera_arranque_segundos`: how long it waits for the window after launching (minimum 3).
 
-## Registro
+## Log
 
-Archivo: `%APPDATA%\PhotoGuardian\registro.log`
+File: `%APPDATA%\PhotoGuardian\registro.log`
 
-Anota con fecha y hora cuándo arrancó Google Photos, cuándo se escondió su ventana, cuándo se pausó la vigilancia y cualquier error. Si pasa de 512 KB, se guarda el anterior como `registro.log.1`.
+It records with date and time when Google Photos started, when its window was hidden, when monitoring was paused, and any error. Above 512 KB, the previous file is kept as `registro.log.1`.
 
-## Compilar
+## Build
 
-Necesitas Windows, Python 3.10 o superior y las dependencias:
+You need Windows, Python 3.10 or newer, and the dependencies:
 
 ```bash
 pip install -r requirements-build.txt
 python compilar.py
 ```
 
-`compilar.py` dibuja el icono, compila `PhotoGuardian.exe` y `PhotoGuardian Setup.exe` con PyInstaller, llena la carpeta `salida/` con `SUMAS.txt` y actualiza la copia instalada si existe.
+`compilar.py` draws the icon, builds `PhotoGuardian.exe` and `PhotoGuardian Setup.exe` with PyInstaller, fills `salida/` with `SUMAS.txt`, and updates the installed copy if it exists.
 
-## Archivos del proyecto
+## Project files
 
-| Archivo | Qué es |
+| File | What it is |
 | --- | --- |
-| `photoguardian.py` | La app (bandeja del sistema). |
-| `instalador.py` | Instalador y desinstalador con ventana. |
-| `compilar.py` | Compila la app y el instalador. |
-| `crear_icono.py` | Dibuja el icono. |
-| `icono.ico`, `escudo.png` | El escudo. |
-| `README.txt` | Guía breve que se instala junto a la app. |
+| `photoguardian.py` | The app (system tray). |
+| `instalador.py` | Installer and uninstaller with a window. |
+| `compilar.py` | Builds the app and the installer. |
+| `crear_icono.py` | Draws the icon. |
+| `icono.ico`, `escudo.png` | The shield. |
+| `README.txt` | Short Spanish guide installed next to the app. |
+| `README.es.md` | Spanish README. |
 
-## Licencia
+## License
 
-MIT. Ver [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
