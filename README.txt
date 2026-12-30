@@ -63,7 +63,8 @@ cambios se aplican en la siguiente revisión, sin reiniciar.
   "perfil": "Default",
   "ruta_chrome": "",
   "intervalo_segundos": 60,
-  "espera_arranque_segundos": 20
+  "espera_arranque_segundos": 20,
+  "argumentos_chrome": "--disable-gpu"
 }
 
 - app_id: identificador de la app de Google Photos en Chrome (el del acceso
@@ -75,6 +76,9 @@ cambios se aplican en la siguiente revisión, sin reiniciar.
 - intervalo_segundos: cada cuánto revisa (mínimo 5).
 - espera_arranque_segundos: cuánto espera a que aparezca la ventana
   después de arrancarla (mínimo 3).
+- argumentos_chrome: opciones extra para Chrome al abrir Google Photos. Por
+  defecto --disable-gpu, para que la app escondida no use la tarjeta
+  gráfica. Déjalo vacío si quieres la aceleración por hardware de vuelta.
 - Para forzar el idioma: variable de entorno PHOTOGUARDIAN_IDIOMA=es o en.
 
 
@@ -153,7 +157,8 @@ check, no restart needed.
   "perfil": "Default",
   "ruta_chrome": "",
   "intervalo_segundos": 60,
-  "espera_arranque_segundos": 20
+  "espera_arranque_segundos": 20,
+  "argumentos_chrome": "--disable-gpu"
 }
 
 - app_id: Google Photos app identifier in Chrome (from the shortcut's
@@ -165,6 +170,9 @@ check, no restart needed.
 - intervalo_segundos: how often it checks (minimum 5).
 - espera_arranque_segundos: how long it waits for the window after
   launching (minimum 3).
+- argumentos_chrome: extra flags for Chrome when it opens Google Photos.
+  By default --disable-gpu, so the hidden app does not use the graphics
+  card. Empty it if you want hardware acceleration back.
 - To force the language: environment variable PHOTOGUARDIAN_IDIOMA=en or es.
 
 LOG

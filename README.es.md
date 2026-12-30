@@ -71,7 +71,8 @@ Se crea solo la primera vez. Se puede editar con el Bloc de notas; los cambios s
   "perfil": "Default",
   "ruta_chrome": "",
   "intervalo_segundos": 60,
-  "espera_arranque_segundos": 20
+  "espera_arranque_segundos": 20,
+  "argumentos_chrome": "--disable-gpu"
 }
 ```
 
@@ -81,6 +82,7 @@ Se crea solo la primera vez. Se puede editar con el Bloc de notas; los cambios s
 - `ruta_chrome`: ruta de `chrome.exe`. Si está vacío, se busca solo.
 - `intervalo_segundos`: cada cuánto revisa (mínimo 5).
 - `espera_arranque_segundos`: cuánto espera a que aparezca la ventana después de arrancarla (mínimo 3).
+- `argumentos_chrome`: opciones extra para Chrome al abrir Google Photos. Por defecto `--disable-gpu`, para que la app escondida no use la tarjeta gráfica. Déjalo vacío si quieres la aceleración por hardware de vuelta (se aplica la próxima vez que arranque Google Photos).
 
 ## Registro
 

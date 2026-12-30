@@ -20,7 +20,7 @@ from pathlib import Path
 from idioma import t
 
 APP = "PhotoGuardian"
-VERSION = "1.1"
+VERSION = "1.2"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -33,6 +33,7 @@ AJUSTES_POR_DEFECTO = {
     "ruta_chrome": "",
     "intervalo_segundos": 60,
     "espera_arranque_segundos": 20,
+    "argumentos_chrome": "--disable-gpu",
 }
 
 # --- API de Windows -------------------------------------------------------
@@ -338,6 +339,12 @@ def lanzar_pwa(ajustes):
     if perfil:
         argumentos.append(f"--profile-directory={perfil}")
     argumentos.append(f"--app-id={app_id}")
+    extra = ajustes.get("argumentos_chrome") or ""
+    if isinstance(extra, list):
+        partes = [str(parte) for parte in extra if str(parte).strip()]
+    else:
+        partes = str(extra).split()
+    argumentos.extend(partes)
     subprocess.Popen(
         argumentos, cwd=str(exe.parent),
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
