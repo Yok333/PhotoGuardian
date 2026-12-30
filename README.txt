@@ -45,6 +45,8 @@ MENÚ (clic derecho en el escudo)
   PhotoGuardian.
 - Iniciar con Windows: activa o desactiva el arranque automático.
 - Estado: dice si Google Photos está corriendo y desde cuándo está abierta su ventana.
+- Prioridad de Google Photos: dice si los procesos de Chrome de Google
+  Photos están en prioridad baja o normal.
 - Abrir registro: abre el archivo de registro.
 - Salir: cierra PhotoGuardian (Google Photos sigue corriendo y escondido).
 
@@ -144,6 +146,8 @@ MENU (right-click the shield)
 - Start with Windows: turns automatic startup on or off.
 - Status: says whether Google Photos is running and since when its window
   has been open.
+- Google Photos priority: shows whether the Google Photos Chrome processes
+  are at low priority or normal.
 - Open log: opens the log file.
 - Quit: closes PhotoGuardian (Google Photos stays running and hidden).
 

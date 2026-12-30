@@ -53,6 +53,7 @@ To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can also 
 | Pause monitoring / Resume monitoring | Stops checking and launching without closing PhotoGuardian. |
 | Start with Windows | Turns automatic startup on or off. |
 | Status | Shows whether Google Photos is running and since when its window has been open. |
+| Google Photos priority | Shows whether the Google Photos Chrome processes are at low priority or normal. |
 | Open log | Opens the log file. |
 | Quit | Closes PhotoGuardian (Google Photos stays running and hidden). |
 

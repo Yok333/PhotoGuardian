@@ -20,7 +20,7 @@ from pathlib import Path
 from idioma import t
 
 APP = "PhotoGuardian"
-VERSION = "1.3"
+VERSION = "1.4"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -281,22 +281,18 @@ def buscar_ventanas(ajustes):
     return encontradas, pids
 
 
-def bajar_prioridad(ventanas, pids):
-    """Baja la prioridad de los procesos de Chrome de Google Photos.
-
-    Pone el proceso principal y todos sus hijos (página, red, GPU...) en
-    prioridad «por debajo de lo normal», para que la PC siga ágil mientras
-    Google Photos revisa las carpetas. Devuelve (cambiados, total).
-    """
+def familia_chrome(ventanas, pids):
+    """PID de Chrome de Google Photos: el proceso principal y todos sus hijos."""
     try:
         import psutil
     except ImportError:
-        return 0, 0
+        return set()
     raices = {int(pid) for pid in pids}
     if not raices:
         raices = {int(v["pid"]) for v in ventanas}
+    raices = {pid for pid in raices if psutil.pid_exists(pid)}
     if not raices:
-        return 0, 0
+        return set()
     hijos = {}
     for proceso in psutil.process_iter(["pid", "ppid", "name"]):
         try:
@@ -314,6 +310,53 @@ def bajar_prioridad(ventanas, pids):
             if hijo not in familia:
                 familia.add(hijo)
                 pila.append(hijo)
+    return familia
+
+
+def estado_prioridad(ventanas, pids):
+    """Dice si los procesos de Chrome de Google Photos están en prioridad baja.
+
+    Devuelve "baja" si todos están en prioridad baja (o inactiva), "normal"
+    si alguno está más alto, y "" si no corre.
+    """
+    try:
+        import psutil
+    except ImportError:
+        return ""
+    familia = familia_chrome(ventanas, pids)
+    if not familia:
+        return ""
+    vistas = 0
+    bajos = 0
+    for pid in familia:
+        try:
+            prioridad = psutil.Process(pid).nice()
+        except (psutil.Error, OSError):
+            continue
+        vistas += 1
+        if prioridad in (
+            psutil.BELOW_NORMAL_PRIORITY_CLASS, psutil.IDLE_PRIORITY_CLASS,
+        ):
+            bajos += 1
+    if not vistas:
+        return ""
+    return "baja" if bajos == vistas else "normal"
+
+
+def bajar_prioridad(ventanas, pids):
+    """Baja la prioridad de los procesos de Chrome de Google Photos.
+
+    Pone el proceso principal y todos sus hijos (página, red, GPU...) en
+    prioridad «por debajo de lo normal», para que la PC siga ágil mientras
+    Google Photos revisa las carpetas. Devuelve (cambiados, total).
+    """
+    try:
+        import psutil
+    except ImportError:
+        return 0, 0
+    familia = familia_chrome(ventanas, pids)
+    if not familia:
+        return 0, 0
     cambiados = 0
     for pid in familia:
         try:
@@ -494,6 +537,8 @@ class Guardian:
         self.mostrada_por_usuario = False
         self.ultimo_error = ""
         self._prioridad_vistas = set()
+        self._prioridad_ventanas = []
+        self._prioridad_pids = {}
 
     def _avisar(self):
         if self.al_cambiar:
@@ -536,6 +581,8 @@ class Guardian:
         cambiados, total = bajar_prioridad(ventanas, pids)
         if not total:
             return
+        self._prioridad_ventanas = list(ventanas)
+        self._prioridad_pids = dict(pids)
         raices = {int(pid) for pid in pids} or {int(v["pid"]) for v in ventanas}
         nuevas = raices - self._prioridad_vistas
         if nuevas:
@@ -543,6 +590,8 @@ class Guardian:
             self.registro.escribir(
                 t("log_prioridad_baja", cuantos=total, cambiados=cambiados)
             )
+        if cambiados:
+            self._avisar()
 
     def _arrancar(self, ajustes, mostrar=False):
         """Lanza la PWA, espera su ventana y la esconde (o la muestra)."""
@@ -604,6 +653,8 @@ class Guardian:
             self.desde = None
             self.ventana_hwnd = None
             self.mostrada_por_usuario = False
+            self._prioridad_ventanas = []
+            self._prioridad_pids = {}
             self._avisar()
             self._arrancar(self.ajustes, mostrar=False)
 
@@ -661,6 +712,19 @@ class Guardian:
                 return t("estado_corriendo")
             return t("estado_no_corriendo")
 
+    def texto_prioridad(self):
+        """Dice si los procesos de Chrome de Google Photos están en prioridad baja."""
+        with self._lock:
+            ventanas, pids = buscar_ventanas(self.ajustes)
+            if not ventanas and not pids:
+                return t("estado_prioridad_nada")
+            estado = estado_prioridad(ventanas, pids)
+            if estado == "baja":
+                return t("estado_prioridad_baja")
+            if estado == "normal":
+                return t("estado_prioridad_normal")
+            return t("estado_prioridad_nada")
+
     def bucle(self):
         self.registro.escribir(t(
             "log_iniciado", app=APP, version=VERSION,
@@ -682,6 +746,22 @@ class Guardian:
                 if self._despertar.wait(min(0.5, restante)):
                     self._despertar.clear()
                     break
+
+    def bucle_prioridad(self):
+        """Reaplica la prioridad baja cada 5 s: Chrome puede volver a subirla."""
+        while not self._parar.is_set():
+            if (not self.pausado and self.ajustes.get("prioridad_baja", True)
+                    and self._prioridad_ventanas):
+                with self._lock:
+                    try:
+                        self._aplicar_prioridad(
+                            self._prioridad_ventanas, self._prioridad_pids
+                        )
+                    except Exception as error:
+                        self.registro.escribir(
+                            t("log_error_vigilancia", error=repr(error))
+                        )
+            self._parar.wait(5)
 
     def detener(self):
         if self._parar.is_set():
@@ -801,6 +881,9 @@ def ejecutar():
         pystray.MenuItem(
             lambda _item: guardian.texto_estado(), None, enabled=False
         ),
+        pystray.MenuItem(
+            lambda _item: guardian.texto_prioridad(), None, enabled=False
+        ),
         pystray.MenuItem(t("menu_registro"), accion_registro),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(t("menu_salir"), accion_salir),
@@ -814,6 +897,9 @@ def ejecutar():
     def preparar(icono_listo):
         icono_listo.visible = True
         threading.Thread(target=guardian.bucle, daemon=True).start()
+        threading.Thread(
+            target=guardian.bucle_prioridad, daemon=True
+        ).start()
 
     icono.run(setup=preparar)
     guardian.detener()

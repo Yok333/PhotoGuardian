@@ -53,6 +53,7 @@ Para quitarlo: Configuración de Windows > Aplicaciones > PhotoGuardian > Desins
 | Pausar vigilancia / Reanudar | Deja de revisar y arrancar sin cerrar PhotoGuardian. |
 | Iniciar con Windows | Activa o desactiva el arranque automático. |
 | Estado | Dice si Google Photos está corriendo y desde cuándo está abierta su ventana. |
+| Prioridad de Google Photos | Dice si los procesos de Chrome de Google Photos están en prioridad baja o normal. |
 | Abrir registro | Abre el archivo de registro. |
 | Salir | Cierra PhotoGuardian (Google Photos sigue corriendo y escondido). |
 
