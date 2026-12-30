@@ -67,6 +67,7 @@ TEXTOS = {
         "log_cerrado": "{app} cerrado.",
         "log_error_menu": "Error en una acción del menú: {error}",
         "log_error_registro": "No se pudo abrir el registro: {error}",
+        "log_prioridad_baja": "Google Photos en prioridad baja ({cuantos} procesos de Chrome, {cambiados} cambiados).",
         # --- Instalador ---
         "lema": "SIEMPRE ABIERTO · SIEMPRE ESCONDIDO",
         "titulo_instalar": "Instalador de {app}",
@@ -131,6 +132,7 @@ TEXTOS = {
         "log_cerrado": "{app} closed.",
         "log_error_menu": "Error in a menu action: {error}",
         "log_error_registro": "Could not open the log: {error}",
+        "log_prioridad_baja": "Google Photos set to low priority ({cuantos} Chrome processes, {cambiados} changed).",
         # --- Installer ---
         "lema": "ALWAYS OPEN · ALWAYS HIDDEN",
         "titulo_instalar": "{app} Setup",

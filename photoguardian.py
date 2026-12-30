@@ -20,7 +20,7 @@ from pathlib import Path
 from idioma import t
 
 APP = "PhotoGuardian"
-VERSION = "1.2"
+VERSION = "1.3"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -34,6 +34,7 @@ AJUSTES_POR_DEFECTO = {
     "intervalo_segundos": 60,
     "espera_arranque_segundos": 20,
     "argumentos_chrome": "--disable-gpu",
+    "prioridad_baja": True,
 }
 
 # --- API de Windows -------------------------------------------------------
@@ -280,6 +281,51 @@ def buscar_ventanas(ajustes):
     return encontradas, pids
 
 
+def bajar_prioridad(ventanas, pids):
+    """Baja la prioridad de los procesos de Chrome de Google Photos.
+
+    Pone el proceso principal y todos sus hijos (página, red, GPU...) en
+    prioridad «por debajo de lo normal», para que la PC siga ágil mientras
+    Google Photos revisa las carpetas. Devuelve (cambiados, total).
+    """
+    try:
+        import psutil
+    except ImportError:
+        return 0, 0
+    raices = {int(pid) for pid in pids}
+    if not raices:
+        raices = {int(v["pid"]) for v in ventanas}
+    if not raices:
+        return 0, 0
+    hijos = {}
+    for proceso in psutil.process_iter(["pid", "ppid", "name"]):
+        try:
+            nombre = (proceso.info.get("name") or "").lower()
+            if nombre in ("chrome.exe", "chrome_proxy.exe"):
+                hijos.setdefault(proceso.info.get("ppid"), []).append(
+                    proceso.info["pid"]
+                )
+        except (psutil.Error, OSError):
+            continue
+    familia = set(raices)
+    pila = list(raices)
+    while pila:
+        for hijo in hijos.get(pila.pop(), []):
+            if hijo not in familia:
+                familia.add(hijo)
+                pila.append(hijo)
+    cambiados = 0
+    for pid in familia:
+        try:
+            proceso = psutil.Process(pid)
+            if proceso.nice() != psutil.BELOW_NORMAL_PRIORITY_CLASS:
+                proceso.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
+                cambiados += 1
+        except (psutil.Error, OSError):
+            continue
+    return cambiados, len(familia)
+
+
 def esconder_ventana(hwnd):
     if not user32.IsWindow(hwnd):
         return False
@@ -443,6 +489,7 @@ class Guardian:
         self.ventana_hwnd = None
         self.mostrada_por_usuario = False
         self.ultimo_error = ""
+        self._prioridad_vistas = set()
 
     def _avisar(self):
         if self.al_cambiar:
@@ -478,6 +525,21 @@ class Guardian:
         ))
         self._avisar()
 
+    def _aplicar_prioridad(self, ventanas, pids):
+        """Pone en prioridad baja los procesos de Chrome de Google Photos."""
+        if not self.ajustes.get("prioridad_baja", True):
+            return
+        cambiados, total = bajar_prioridad(ventanas, pids)
+        if not total:
+            return
+        raices = {int(pid) for pid in pids} or {int(v["pid"]) for v in ventanas}
+        nuevas = raices - self._prioridad_vistas
+        if nuevas:
+            self._prioridad_vistas |= nuevas
+            self.registro.escribir(
+                t("log_prioridad_baja", cuantos=total, cambiados=cambiados)
+            )
+
     def _arrancar(self, ajustes, mostrar=False):
         """Lanza la PWA, espera su ventana y la esconde (o la muestra)."""
         try:
@@ -507,6 +569,7 @@ class Guardian:
             for v in ventanas:
                 esconder_ventana(v["hwnd"])
             self.registro.escribir(t("log_arrancado_escondido", pid=pid))
+        self._aplicar_prioridad(ventanas, {})
         self._avisar()
         return True
 
@@ -518,6 +581,7 @@ class Guardian:
             ventanas, pids = buscar_ventanas(self.ajustes)
             if ventanas:
                 self._marcar_corriendo(ventanas)
+                self._aplicar_prioridad(ventanas, pids)
                 if self.mostrada_por_usuario:
                     return
                 escondidas = 0

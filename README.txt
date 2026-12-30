@@ -64,7 +64,8 @@ cambios se aplican en la siguiente revisión, sin reiniciar.
   "ruta_chrome": "",
   "intervalo_segundos": 60,
   "espera_arranque_segundos": 20,
-  "argumentos_chrome": "--disable-gpu"
+  "argumentos_chrome": "--disable-gpu",
+  "prioridad_baja": true
 }
 
 - app_id: identificador de la app de Google Photos en Chrome (el del acceso
@@ -79,6 +80,9 @@ cambios se aplican en la siguiente revisión, sin reiniciar.
 - argumentos_chrome: opciones extra para Chrome al abrir Google Photos. Por
   defecto --disable-gpu, para que la app escondida no use la tarjeta
   gráfica. Déjalo vacío si quieres la aceleración por hardware de vuelta.
+- prioridad_baja: si es true (por defecto), PhotoGuardian baja la prioridad
+  de los procesos de Chrome de Google Photos, para que la PC siga ágil
+  mientras el respaldo revisa las carpetas. Ponlo en false para prioridad normal.
 - Para forzar el idioma: variable de entorno PHOTOGUARDIAN_IDIOMA=es o en.
 
 
@@ -158,7 +162,8 @@ check, no restart needed.
   "ruta_chrome": "",
   "intervalo_segundos": 60,
   "espera_arranque_segundos": 20,
-  "argumentos_chrome": "--disable-gpu"
+  "argumentos_chrome": "--disable-gpu",
+  "prioridad_baja": true
 }
 
 - app_id: Google Photos app identifier in Chrome (from the shortcut's
@@ -173,6 +178,9 @@ check, no restart needed.
 - argumentos_chrome: extra flags for Chrome when it opens Google Photos.
   By default --disable-gpu, so the hidden app does not use the graphics
   card. Empty it if you want hardware acceleration back.
+- prioridad_baja: when true (default), PhotoGuardian lowers the priority of
+  the Google Photos Chrome processes, so the PC stays responsive while the
+  backup scans the folders. Set it to false for normal priority.
 - To force the language: environment variable PHOTOGUARDIAN_IDIOMA=en or es.
 
 LOG
