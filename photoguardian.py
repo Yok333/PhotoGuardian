@@ -22,7 +22,7 @@ import respaldo
 from idioma import t
 
 APP = "PhotoGuardian"
-VERSION = "1.7"
+VERSION = "1.7.1"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP

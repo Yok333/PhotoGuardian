@@ -18,10 +18,11 @@ APAGADO = "apagado"
 # Umbrales (calculados con Google Photos en esta PC).
 CPU_REVISANDO = 15.0      # % del equipo entero
 LECTURA_REVISANDO = 50.0  # MB/s leídos por el proceso principal
-LECTURA_SUBIENDO = 1.0    # MB/s
+LECTURA_SUBIENDO = 2.0    # MB/s
 RED_SUBIENDO = 2.0        # MB/s enviados por el equipo
 CPU_SUBIENDO = 3.0        # % del equipo
-MUESTRAS_QUIETAS = 3      # 15 s sin actividad para decir «en espera»
+MUESTRAS_CONFIRMA = 2     # 10 s seguidos de actividad para cambiar de estado
+MUESTRAS_QUIETAS = 4      # 20 s sin actividad para decir «en espera»
 
 # Textos del título de la ventana que indican que hay que iniciar sesión.
 TITULOS_SESION = (
@@ -37,12 +38,16 @@ class Detector:
         self.prev = None
         self.estado = APAGADO
         self._quietos = 0
+        self._cand = None
+        self._cand_n = 0
 
     def olvidar(self):
         """Se olvida de la actividad anterior (Google Photos no corre)."""
         self.prev = None
         self.estado = APAGADO
         self._quietos = 0
+        self._cand = None
+        self._cand_n = 0
 
     def mirar(self, ventanas, familia, raiz, nucleos):
         """Devuelve el estado (REVISANDO, SUBIENDO, ESPERA, SESION, APAGADO)."""
@@ -76,15 +81,33 @@ class Detector:
         pct = 100.0 * (cpu - c0) / dt / max(1, nucleos)
         lee = (lectura - l0) / dt / 1e6
         envia = (red - n0) / dt / 1e6
+        # Un pico aislado (una lectura corta, una tarea de JavaScript) no
+        # cambia el estado: la actividad debe durar MUESTRAS_CONFIRMA muestras.
+        activo = None
         if pct >= CPU_REVISANDO or lee >= LECTURA_REVISANDO:
-            self._quietos = 0
-            self.estado = REVISANDO
+            activo = REVISANDO
         elif lee >= LECTURA_SUBIENDO or pct >= CPU_SUBIENDO or (
             envia >= RED_SUBIENDO and pct >= 0.5
         ):
+            activo = SUBIENDO
+        if activo:
             self._quietos = 0
-            self.estado = SUBIENDO
+            if activo == self.estado:
+                self._cand = None
+                self._cand_n = 0
+            else:
+                if activo == self._cand:
+                    self._cand_n += 1
+                else:
+                    self._cand = activo
+                    self._cand_n = 1
+                if self._cand_n >= MUESTRAS_CONFIRMA:
+                    self.estado = activo
+                    self._cand = None
+                    self._cand_n = 0
         else:
+            self._cand = None
+            self._cand_n = 0
             self._quietos += 1
             if self.estado in (APAGADO, SESION) or self._quietos >= MUESTRAS_QUIETAS:
                 self.estado = ESPERA
