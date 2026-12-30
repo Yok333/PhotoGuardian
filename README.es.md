@@ -52,18 +52,26 @@ Para quitarlo: Configuración de Windows > Aplicaciones > PhotoGuardian > Desins
 | Esconder Google Photos | Esconde la ventana ahora mismo. |
 | Pausar vigilancia / Reanudar | Deja de revisar y arrancar sin cerrar PhotoGuardian. |
 | Iniciar con Windows | Activa o desactiva el arranque automático. |
+| Ajustes… | Abre una ventana sencilla para cambiar los ajustes sin editar archivos. |
 | Estado | Dice si Google Photos está corriendo y desde cuándo está abierta su ventana. |
 | Prioridad de Google Photos | Dice si los procesos de Chrome de Google Photos están en prioridad baja o normal. |
+| Respaldo | Dice qué está haciendo Google Photos: revisando carpetas, subiendo, en espera, falta iniciar sesión, no corre o error. |
+| Probar ahora | Revisa Chrome, app_id, perfil y ventana, y dice en palabras simples qué falla. |
+| Buscar actualización… | Busca una versión nueva en GitHub Releases y ofrece descargarla e instalarla. |
 | Abrir registro | Abre el archivo de registro. |
 | Salir | Cierra PhotoGuardian (Google Photos sigue corriendo y escondido). |
 
 Con doble clic en el escudo también se abre Google Photos.
 
+El escudo además muestra un punto: verde mientras revisa carpetas o sube, rojo si falta iniciar sesión o no pudo abrir Google Photos, gris mientras la vigilancia está pausada.
+
+PhotoGuardian también manda un aviso cuando empieza y termina la revisión de carpetas, cuando empieza y termina la subida, cuando Google Photos pide iniciar sesión otra vez, cuando no se pudo abrir y cuando hay una versión nueva (revisa GitHub una vez al día).
+
 ## Ajustes
 
 Archivo: `%APPDATA%\PhotoGuardian\ajustes.json`
 
-Se crea solo la primera vez. Se puede editar con el Bloc de notas; los cambios se aplican en la siguiente revisión, sin reiniciar.
+Se crea solo la primera vez. Puedes cambiarlo en la ventana **Ajustes…** del menú, o editarlo con el Bloc de notas; los cambios se aplican en la siguiente revisión, sin reiniciar.
 
 ```json
 {
@@ -74,7 +82,8 @@ Se crea solo la primera vez. Se puede editar con el Bloc de notas; los cambios s
   "intervalo_segundos": 60,
   "espera_arranque_segundos": 20,
   "argumentos_chrome": "--disable-gpu",
-  "prioridad_baja": true
+  "prioridad_baja": true,
+  "prioridad_inactiva_escaneo": true
 }
 ```
 
@@ -86,6 +95,7 @@ Se crea solo la primera vez. Se puede editar con el Bloc de notas; los cambios s
 - `espera_arranque_segundos`: cuánto espera a que aparezca la ventana después de arrancarla (mínimo 3).
 - `argumentos_chrome`: opciones extra para Chrome al abrir Google Photos. Por defecto `--disable-gpu`, para que la app escondida no use la tarjeta gráfica. Déjalo vacío si quieres la aceleración por hardware de vuelta (se aplica la próxima vez que arranque Google Photos).
 - `prioridad_baja`: si es `true` (por defecto), PhotoGuardian baja la prioridad de los procesos de Chrome de Google Photos, para que la PC siga ágil mientras el respaldo revisa las carpetas. Cuando abres Google Photos desde el menú del escudo, sus procesos pasan a prioridad normal mientras la ventana está visible, y vuelven a prioridad baja cuando se esconde. Ponlo en `false` si quieres la prioridad normal siempre.
+- `prioridad_inactiva_escaneo`: si es `true` (por defecto), mientras Google Photos revisa las carpetas sus procesos pasan a prioridad «inactiva» (la más baja), para que la PC siga ágil durante la revisión. Al terminar vuelven a «por debajo de lo normal».
 
 ## Registro
 

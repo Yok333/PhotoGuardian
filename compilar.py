@@ -66,6 +66,9 @@ def main():
         "--windowed", "--name", "PhotoGuardian", "--icon", "icono.ico",
         "--add-data", "icono.ico;.", "--add-data", "README.txt;.",
         "--hidden-import", "crear_icono",
+        "--hidden-import", "respaldo",
+        "--hidden-import", "actualizar",
+        "--hidden-import", "ajustes_ventana",
         "--collect-all", "pystray",
         "photoguardian.py",
     ], registro)

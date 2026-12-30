@@ -46,9 +46,15 @@ MENÚ (clic derecho en el escudo)
 - Pausar vigilancia / Reanudar: deja de revisar y arrancar sin cerrar
   PhotoGuardian.
 - Iniciar con Windows: activa o desactiva el arranque automático.
+- Ajustes…: ventana sencilla para cambiar los ajustes sin editar archivos.
 - Estado: dice si Google Photos está corriendo y desde cuándo está abierta su ventana.
 - Prioridad de Google Photos: dice si los procesos de Chrome de Google
   Photos están en prioridad baja o normal.
+- Respaldo: revisando carpetas, subiendo, en espera, falta iniciar sesión,
+  no corre o error.
+- Probar ahora: revisa Chrome, app_id, perfil y ventana, y dice qué falla.
+- Buscar actualización…: busca una versión nueva en GitHub Releases y
+  ofrece descargarla e instalarla.
 - Abrir registro: abre el archivo de registro.
 - Salir: cierra PhotoGuardian (Google Photos sigue corriendo y escondido).
 
@@ -69,7 +75,8 @@ cambios se aplican en la siguiente revisión, sin reiniciar.
   "intervalo_segundos": 60,
   "espera_arranque_segundos": 20,
   "argumentos_chrome": "--disable-gpu",
-  "prioridad_baja": true
+  "prioridad_baja": true,
+  "prioridad_inactiva_escaneo": true
 }
 
 - app_id: identificador de la app de Google Photos en Chrome (el del acceso
@@ -90,6 +97,9 @@ cambios se aplican en la siguiente revisión, sin reiniciar.
   menú, sus procesos van en prioridad normal mientras la ventana está
   visible, y vuelven a prioridad baja al esconderse. Ponlo en false para
   prioridad normal siempre.
+- prioridad_inactiva_escaneo: si es true (por defecto), mientras Google
+  Photos revisa las carpetas sus procesos pasan a prioridad inactiva (la
+  más baja) y vuelven a bajo-normal al terminar.
 - Para forzar el idioma: variable de entorno PHOTOGUARDIAN_IDIOMA=es o en.
 
 
@@ -150,10 +160,16 @@ MENU (right-click the shield)
 - Pause monitoring / Resume: stops checking and starting without closing
   PhotoGuardian.
 - Start with Windows: turns automatic startup on or off.
+- Settings…: simple window to change settings without editing files.
 - Status: says whether Google Photos is running and since when its window
   has been open.
 - Google Photos priority: shows whether the Google Photos Chrome processes
   are at low priority or normal.
+- Backup: checking folders, uploading, idle, sign-in needed, not running,
+  or error.
+- Test now: checks Chrome, app_id, profile and window and says what is wrong.
+- Check for updates…: looks for a new version on GitHub Releases and
+  offers to download and install it.
 - Open log: opens the log file.
 - Quit: closes PhotoGuardian (Google Photos stays running and hidden).
 
@@ -173,7 +189,8 @@ check, no restart needed.
   "intervalo_segundos": 60,
   "espera_arranque_segundos": 20,
   "argumentos_chrome": "--disable-gpu",
-  "prioridad_baja": true
+  "prioridad_baja": true,
+  "prioridad_inactiva_escaneo": true
 }
 
 - app_id: Google Photos app identifier in Chrome (from the shortcut's
@@ -193,6 +210,9 @@ check, no restart needed.
   backup scans the folders. If you open Google Photos from the menu, its
   processes use normal priority while the window is visible and return to
   low priority when hidden. Set it to false for normal priority always.
+- prioridad_inactiva_escaneo: when true (default), while Google Photos is
+  checking the folders its processes go down to Idle priority (the lowest)
+  and return to below normal when the check ends.
 - To force the language: environment variable PHOTOGUARDIAN_IDIOMA=en or es.
 
 LOG

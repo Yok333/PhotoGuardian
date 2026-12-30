@@ -17,10 +17,12 @@ import winreg
 from datetime import datetime
 from pathlib import Path
 
+import actualizar
+import respaldo
 from idioma import t
 
 APP = "PhotoGuardian"
-VERSION = "1.6"
+VERSION = "1.7"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -35,6 +37,7 @@ AJUSTES_POR_DEFECTO = {
     "espera_arranque_segundos": 20,
     "argumentos_chrome": "--disable-gpu",
     "prioridad_baja": True,
+    "prioridad_inactiva_escaneo": True,
 }
 
 # --- API de Windows -------------------------------------------------------
@@ -379,12 +382,17 @@ def alguna_visible(ventanas):
     return False
 
 
-def bajar_prioridad(ventanas, pids):
+# De menor a mayor prioridad (constantes de Windows).
+_RANGO_PRIORIDAD = {64: 0, 16384: 1, 32: 2, 32768: 3, 128: 4, 256: 5}
+
+
+def bajar_prioridad(ventanas, pids, inactiva=False):
     """Baja la prioridad de los procesos de Chrome de Google Photos.
 
     Pone el proceso principal y todos sus hijos (página, red, GPU...) en
-    prioridad «por debajo de lo normal», para que la PC siga ágil mientras
-    Google Photos revisa las carpetas. Devuelve (cambiados, total).
+    prioridad «por debajo de lo normal» o, si inactiva es True, en prioridad
+    «inactiva» (la más baja, para cuando revisa las carpetas). Solo baja los
+    que están por encima; nunca sube. Devuelve (cambiados, total).
     """
     try:
         import psutil
@@ -393,16 +401,23 @@ def bajar_prioridad(ventanas, pids):
     familia = familia_chrome(ventanas, pids)
     if not familia:
         return 0, 0
+    destino = (
+        psutil.IDLE_PRIORITY_CLASS if inactiva
+        else psutil.BELOW_NORMAL_PRIORITY_CLASS
+    )
+    rango_destino = _RANGO_PRIORIDAD.get(int(destino), 1)
     cambiados = 0
     for pid in familia:
         try:
             proceso = psutil.Process(pid)
-            # Solo se baja si está por encima; «inactiva» ya es más baja.
-            if proceso.nice() not in (
-                psutil.BELOW_NORMAL_PRIORITY_CLASS,
-                psutil.IDLE_PRIORITY_CLASS,
-            ):
-                proceso.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
+            rango_actual = _RANGO_PRIORIDAD.get(int(proceso.nice()), 2)
+            if rango_actual == rango_destino:
+                continue
+            if not inactiva or rango_actual > 0:
+                # Hacia inactiva: solo baja (rango 0 es el mínimo). Hacia
+                # bajo-normal: baja los de más prioridad y sube los que
+                # quedaron en inactiva.
+                proceso.nice(destino)
                 cambiados += 1
         except (psutil.Error, OSError):
             continue
@@ -575,6 +590,11 @@ class Guardian:
         self._prioridad_anunciada = None
         self._prioridad_ventanas = []
         self._prioridad_pids = {}
+        self.estado_respaldo_val = respaldo.APAGADO
+        self.version_nueva = None
+        self.version_enlace = None
+        self.al_notificar = None
+        self._detector = respaldo.Detector()
 
     def _avisar(self):
         if self.al_cambiar:
@@ -604,6 +624,7 @@ class Guardian:
         self.corriendo = True
         self.ventana_hwnd = clave
         self.desde = datetime.now()
+        self.ultimo_error = ""
         self.registro.escribir(t(
             "log_corriendo", pid=ventanas[0]["pid"],
             fecha=f"{self.desde:%d/%m %H:%M}",
@@ -619,8 +640,13 @@ class Guardian:
         """
         bajar = bool(self.ajustes.get("prioridad_baja", True))
         bajar = bajar and not alguna_visible(ventanas)
+        inactiva = (
+            bajar
+            and self.estado_respaldo_val == respaldo.REVISANDO
+            and bool(self.ajustes.get("prioridad_inactiva_escaneo", True))
+        )
         if bajar:
-            cambiados, total = bajar_prioridad(ventanas, pids)
+            cambiados, total = bajar_prioridad(ventanas, pids, inactiva)
         else:
             cambiados, total = subir_prioridad(ventanas, pids)
         if not total:
@@ -644,7 +670,7 @@ class Guardian:
         except (OSError, ValueError) as error:
             self.ultimo_error = str(error)
             self.registro.escribir(t("log_no_arranca", error=error))
-            self._avisar()
+            self._marcar_error_respaldo()
             return False
         ventanas = esperar_ventanas(ajustes, self.espera(), self._parar)
         if not ventanas:
@@ -652,8 +678,9 @@ class Guardian:
             self.registro.escribir(
                 t("log_ventana_no_aparece", segundos=self.espera())
             )
-            self._avisar()
+            self._marcar_error_respaldo()
             return False
+        self.ultimo_error = ""
         self.corriendo = True
         self.ventana_hwnd = tuple(sorted(v["hwnd"] for v in ventanas))
         self.desde = datetime.now()
@@ -697,6 +724,8 @@ class Guardian:
             self._prioridad_ventanas = []
             self._prioridad_pids = {}
             self._prioridad_anunciada = None
+            self._detector.olvidar()
+            self._aplicar_estado_respaldo(respaldo.APAGADO)
             self._avisar()
             self._arrancar(self.ajustes, mostrar=False)
 
@@ -791,20 +820,153 @@ class Guardian:
                     self._despertar.clear()
                     break
 
-    def bucle_prioridad(self):
-        """Reaplica la prioridad cada 5 s: Chrome puede cambiarla por su cuenta."""
+    def _notificar(self, texto):
+        if self.al_notificar:
+            try:
+                self.al_notificar(texto)
+            except Exception:
+                pass
+
+    def _marcar_error_respaldo(self):
+        self._aplicar_estado_respaldo("error")
+
+    def texto_respaldo(self):
+        """Línea del menú: revisando, subiendo, en espera, falta iniciar sesión…"""
+        estado = self.estado_respaldo_val
+        if estado == "error":
+            return t("estado_respaldo_error")
+        return t("estado_respaldo_" + estado)
+
+    def _aplicar_estado_respaldo(self, nuevo):
+        """Guarda el estado del respaldo, lo anota y avisa si cambió."""
+        viejo = self.estado_respaldo_val
+        if nuevo == viejo:
+            return
+        self.estado_respaldo_val = nuevo
+        aviso_clave = None
+        log_clave = None
+        if nuevo == respaldo.REVISANDO:
+            aviso_clave, log_clave = "aviso_revisando", "log_respaldo_revisando"
+        elif nuevo == respaldo.SESION:
+            aviso_clave, log_clave = "aviso_sesion", "log_respaldo_sesion"
+        elif nuevo == "error":
+            aviso_clave, log_clave = "aviso_error", "log_respaldo_error"
+        elif nuevo == respaldo.SUBIENDO:
+            log_clave = "log_respaldo_subiendo"
+            aviso_clave = (
+                "aviso_revision_a_subida" if viejo == respaldo.REVISANDO
+                else "aviso_subiendo"
+            )
+        elif nuevo == respaldo.ESPERA:
+            log_clave = "log_respaldo_espera"
+            if viejo == respaldo.REVISANDO:
+                aviso_clave = "aviso_revision_termina"
+            elif viejo == respaldo.SUBIENDO:
+                aviso_clave = "aviso_subida_termina"
+        if log_clave:
+            self.registro.escribir(t(log_clave))
+        if aviso_clave:
+            self._notificar(t(aviso_clave))
+        self._avisar()
+
+    def _paso_rapido(self):
+        """Cada 5 s: estado del respaldo y prioridad según lo que hace."""
+        ventanas = list(self._prioridad_ventanas)
+        pids = dict(self._prioridad_pids)
+        estado = respaldo.APAGADO
+        if ventanas:
+            familia = familia_chrome(ventanas, pids)
+            raices = {int(pid) for pid in pids} or {
+                int(v["pid"]) for v in ventanas
+            }
+            raiz = next(iter(raices)) if raices else None
+            try:
+                import psutil
+                nucleos = psutil.cpu_count(logical=True) or 1
+            except ImportError:
+                nucleos = 1
+            estado = self._detector.mirar(ventanas, familia, raiz, nucleos)
+        else:
+            self._detector.olvidar()
+        if estado == respaldo.APAGADO and self.ultimo_error and not self.corriendo:
+            estado = "error"
+        self._aplicar_estado_respaldo(estado)
+        if ventanas:
+            self._aplicar_prioridad(ventanas, pids)
+
+    def bucle_rapido(self):
+        """Cada 5 s: ajustes, estado del respaldo y prioridad."""
         while not self._parar.is_set():
-            if not self.pausado and self._prioridad_ventanas:
+            if not self.pausado:
                 with self._lock:
                     try:
-                        self._aplicar_prioridad(
-                            self._prioridad_ventanas, self._prioridad_pids
-                        )
+                        self._recargar_si_cambio()
+                        self._paso_rapido()
                     except Exception as error:
                         self.registro.escribir(
                             t("log_error_vigilancia", error=repr(error))
                         )
             self._parar.wait(5)
+
+    def bucle_actualizaciones(self):
+        """Busca una versión nueva en GitHub al empezar y cada 24 h."""
+        self._parar.wait(15)
+        while not self._parar.is_set():
+            try:
+                version, enlace = actualizar.hay_nueva(VERSION)
+            except Exception:
+                version, enlace = None, None
+            if version and version != self.version_nueva:
+                self.version_nueva = version
+                self.version_enlace = enlace
+                self.registro.escribir(t("log_version_nueva", version=version))
+                self._notificar(t("aviso_version", version=version))
+                self._avisar()
+            self._parar.wait(24 * 3600)
+
+    def diagnostico(self):
+        """Revisa Chrome, app_id, perfil y ventana. Devuelve (bien, texto)."""
+        lineas = []
+        problemas = 0
+        exe = ruta_chrome(self.ajustes)
+        if exe:
+            lineas.append(t("diag_chrome_ok", ruta=exe))
+        else:
+            problemas += 1
+            lineas.append(t("diag_chrome_falta"))
+        app_id = str(self.ajustes.get("app_id") or "").strip()
+        if app_id:
+            lineas.append(t("diag_appid_ok", app_id=app_id))
+        else:
+            problemas += 1
+            lineas.append(t("diag_appid_falta"))
+        perfil = str(self.ajustes.get("perfil") or "").strip() or "Default"
+        base = os.environ.get("LOCALAPPDATA") or ""
+        if base:
+            carpeta = Path(base) / "Google" / "Chrome" / "User Data" / perfil
+            if carpeta.is_dir():
+                lineas.append(t("diag_perfil_ok", perfil=perfil))
+            else:
+                problemas += 1
+                lineas.append(t("diag_perfil_falta", perfil=perfil))
+        ventanas, _pids = buscar_ventanas(self.ajustes)
+        if ventanas:
+            visible = t("si") if alguna_visible(ventanas) else t("no")
+            lineas.append(t("diag_ventana_ok", cuantas=len(ventanas), visible=visible))
+        else:
+            problemas += 1
+            lineas.append(t("diag_ventana_falta"))
+        lineas.append(self.texto_estado())
+        lineas.append(self.texto_prioridad())
+        lineas.append(self.texto_respaldo())
+        if self.ultimo_error:
+            lineas.append(t("diag_ultimo_error", error=self.ultimo_error))
+        lineas.append(t("diag_log", ruta=ruta_registro()))
+        cabecera = (
+            t("diag_bien") if problemas == 0
+            else t("diag_problemas", cuantos=problemas)
+        )
+        return problemas == 0, cabecera + "\n\n" + "\n".join(lineas)
 
     def detener(self):
         if self._parar.is_set():
@@ -834,6 +996,30 @@ def cargar_imagen():
         return dibujar_escudo(256)
     except Exception:
         return Image.new("RGBA", (64, 64), (29, 78, 216, 255))
+
+
+def imagen_con_punto(base, color):
+    """Copia del icono con un punto de color abajo a la derecha."""
+    from PIL import ImageDraw
+
+    imagen = base.copy().convert("RGBA")
+    lado = imagen.size[0]
+    dibujo = ImageDraw.Draw(imagen)
+    radio = lado * 0.22
+    centro_x = lado - radio - lado * 0.05
+    centro_y = radio + lado * 0.05
+    borde = radio + lado * 0.05
+    dibujo.ellipse(
+        (centro_x - borde, centro_y - borde,
+         centro_x + borde, centro_y + borde),
+        fill=(255, 255, 255, 255),
+    )
+    dibujo.ellipse(
+        (centro_x - radio, centro_y - radio,
+         centro_x + radio, centro_y + radio),
+        fill=color,
+    )
+    return imagen
 
 
 def ejecutar():
@@ -908,6 +1094,52 @@ def ejecutar():
         guardian.detener()
         icono.stop()
 
+    def accion_ajustes(icono, _item):
+        def trabajo():
+            actualizar.lanzar_ajustes()
+            return True
+        en_hilo(trabajo, icono)
+
+    def accion_probar(icono, _item):
+        def trabajo():
+            _bien, texto = guardian.diagnostico()
+            aviso(t("diag_titulo", app=APP), texto)
+            return True
+        en_hilo(trabajo, icono)
+
+    def accion_actualizar(icono, _item):
+        def trabajo():
+            version = guardian.version_nueva
+            enlace = guardian.version_enlace
+            try:
+                nueva, enlace_nuevo = actualizar.hay_nueva(VERSION)
+            except Exception:
+                nueva, enlace_nuevo = None, None
+            if nueva:
+                version, enlace = nueva, enlace_nuevo or enlace
+            if not version:
+                aviso(APP, t("act_ultima", version=VERSION))
+                return True
+            texto = t("act_pregunta", version=version)
+            if ctypes.windll.user32.MessageBoxW(None, texto, APP, 0x44) != 6:
+                return True
+            if not enlace:
+                aviso(APP, t("act_sin_instalador"))
+                return True
+            notificar(icono, t("act_descargando", version=version))
+            try:
+                destino = actualizar.descargar(enlace)
+            except Exception as error:
+                registro.escribir(t("log_error_actualizar", error=repr(error)))
+                aviso(APP, t("act_error_descarga", error=error))
+                return True
+            notificar(icono, t("act_instalando"))
+            actualizar.instalar_y_reabrir(actualizar.exe_instalado(), destino)
+            guardian.detener()
+            icono.stop()
+            return True
+        en_hilo(trabajo, icono)
+
     def texto_pausa(_item):
         return t("menu_reanudar") if guardian.pausado else t("menu_pausar")
 
@@ -920,6 +1152,7 @@ def ejecutar():
             t("menu_inicio"), accion_inicio,
             checked=lambda _item: inicio_windows_activo(),
         ),
+        pystray.MenuItem(t("menu_ajustes"), accion_ajustes),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(
             lambda _item: guardian.texto_estado(), None, enabled=False
@@ -927,21 +1160,52 @@ def ejecutar():
         pystray.MenuItem(
             lambda _item: guardian.texto_prioridad(), None, enabled=False
         ),
+        pystray.MenuItem(
+            lambda _item: guardian.texto_respaldo(), None, enabled=False
+        ),
+        pystray.MenuItem(t("menu_probar"), accion_probar),
+        pystray.MenuItem(t("menu_actualizar"), accion_actualizar),
         pystray.MenuItem(t("menu_registro"), accion_registro),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(t("menu_salir"), accion_salir),
     )
+    base_icono = cargar_imagen()
+
+    def imagen_para(estado_respaldo, pausado):
+        if pausado:
+            return imagen_con_punto(base_icono, (148, 163, 184, 255))
+        if estado_respaldo in (respaldo.REVISANDO, respaldo.SUBIENDO):
+            return imagen_con_punto(base_icono, (34, 197, 94, 255))
+        if estado_respaldo in (respaldo.SESION, "error"):
+            return imagen_con_punto(base_icono, (239, 68, 68, 255))
+        return base_icono
+
     icono = pystray.Icon(
-        APP, cargar_imagen(), t("tooltip", app=APP), menu
+        APP, base_icono, t("tooltip", app=APP), menu
     )
     icono_caja["icono"] = icono
-    guardian.al_cambiar = lambda: icono.update_menu()
+
+    def refrescar():
+        try:
+            icono.update_menu()
+        except Exception:
+            pass
+        try:
+            icono.icon = imagen_para(
+                guardian.estado_respaldo_val, guardian.pausado
+            )
+        except Exception:
+            pass
+
+    guardian.al_cambiar = refrescar
+    guardian.al_notificar = lambda texto: notificar(icono, texto)
 
     def preparar(icono_listo):
         icono_listo.visible = True
         threading.Thread(target=guardian.bucle, daemon=True).start()
+        threading.Thread(target=guardian.bucle_rapido, daemon=True).start()
         threading.Thread(
-            target=guardian.bucle_prioridad, daemon=True
+            target=guardian.bucle_actualizaciones, daemon=True
         ).start()
 
     icono.run(setup=preparar)
@@ -950,6 +1214,10 @@ def ejecutar():
 
 
 def main():
+    if "--ajustes" in sys.argv:
+        from ajustes_ventana import ventana_ajustes
+        ventana_ajustes()
+        return
     sys.exit(ejecutar())
 
 

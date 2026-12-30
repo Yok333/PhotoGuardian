@@ -52,18 +52,26 @@ To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can also 
 | Hide Google Photos | Hides the window right away. |
 | Pause monitoring / Resume monitoring | Stops checking and launching without closing PhotoGuardian. |
 | Start with Windows | Turns automatic startup on or off. |
+| Settings… | Opens a simple window to change the settings without editing files. |
 | Status | Shows whether Google Photos is running and since when its window has been open. |
 | Google Photos priority | Shows whether the Google Photos Chrome processes are at low priority or normal. |
+| Backup | Shows what Google Photos is doing: checking folders, uploading, idle, sign-in needed, not running, or error. |
+| Test now | Checks Chrome, app_id, profile and window, and says in plain words what is wrong. |
+| Check for updates… | Looks for a new version on GitHub Releases and offers to download and install it. |
 | Open log | Opens the log file. |
 | Quit | Closes PhotoGuardian (Google Photos stays running and hidden). |
 
 Double-clicking the shield also opens Google Photos.
 
+The shield also shows a dot: green while it checks folders or uploads, red if sign-in is needed or Google Photos could not be opened, grey while monitoring is paused.
+
+PhotoGuardian also sends a notification when the folder check starts and ends, when the upload starts and ends, when Google Photos asks to sign in again, when it cannot be opened, and when a new version is available (it checks GitHub once a day).
+
 ## Settings
 
 File: `%APPDATA%\PhotoGuardian\ajustes.json`
 
-It is created the first time. Edit it with Notepad; changes apply on the next check, no restart needed.
+It is created the first time. You can change it in the **Settings…** window of the menu, or edit it with Notepad; changes apply on the next check, no restart needed.
 
 ```json
 {
@@ -74,7 +82,8 @@ It is created the first time. Edit it with Notepad; changes apply on the next ch
   "intervalo_segundos": 60,
   "espera_arranque_segundos": 20,
   "argumentos_chrome": "--disable-gpu",
-  "prioridad_baja": true
+  "prioridad_baja": true,
+  "prioridad_inactiva_escaneo": true
 }
 ```
 
@@ -86,6 +95,7 @@ It is created the first time. Edit it with Notepad; changes apply on the next ch
 - `espera_arranque_segundos`: how long it waits for the window after launching (minimum 3).
 - `argumentos_chrome`: extra flags for Chrome when it opens Google Photos. By default `--disable-gpu`, so the hidden app does not use the graphics card. Empty it if you want hardware acceleration back (it takes effect the next time Google Photos starts).
 - `prioridad_baja`: when `true` (default), PhotoGuardian lowers the priority of the Google Photos Chrome processes, so the PC stays responsive while the backup scans the folders. When you open Google Photos from the shield menu, its processes go back to normal priority while the window is visible, and return to low priority when it is hidden. Set it to `false` to keep normal priority always.
+- `prioridad_inactiva_escaneo`: when `true` (default), while Google Photos is checking the folders its processes go down to «Idle» priority (the lowest), so the PC stays agile during the check. Back to below normal when the check ends.
 
 ## Log
 
