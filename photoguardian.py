@@ -318,7 +318,11 @@ def bajar_prioridad(ventanas, pids):
     for pid in familia:
         try:
             proceso = psutil.Process(pid)
-            if proceso.nice() != psutil.BELOW_NORMAL_PRIORITY_CLASS:
+            # Solo se baja si está por encima; «inactiva» ya es más baja.
+            if proceso.nice() not in (
+                psutil.BELOW_NORMAL_PRIORITY_CLASS,
+                psutil.IDLE_PRIORITY_CLASS,
+            ):
                 proceso.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
                 cambiados += 1
         except (psutil.Error, OSError):
