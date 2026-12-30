@@ -42,7 +42,7 @@ Para quitarlo: Configuración de Windows > Aplicaciones > PhotoGuardian > Desins
 - La reconoce por el título de la ventana o por el proceso de Chrome que se abrió con el app-id de la app.
 - Si no está corriendo, la arranca con Chrome y esconde su ventana: no aparece en la barra de tareas.
 - Si ya corre, no hace nada.
-- Si está visible, la esconde, salvo que la hayas abierto tú desde el menú.
+- Si abres Google Photos tú mismo (desde el menú del escudo o desde su propio acceso directo), deja la ventana visible. Solo esconde la ventana que ella misma abre al arrancar.
 
 ## Menú (clic derecho en el escudo)
 

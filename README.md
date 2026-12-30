@@ -42,7 +42,7 @@ To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can also 
 - It finds the window by title, or by the Chrome process started with the app's app-id.
 - If it is not running, it starts it with Chrome and hides the window: no taskbar button.
 - If it is already running, it does nothing.
-- If the window is visible, it hides it — unless you opened it yourself from the menu.
+- If you open Google Photos yourself (from the shield menu or from its own shortcut), it leaves the window visible. It only hides the window it opens at startup.
 
 ## Menu (right-click the shield)
 

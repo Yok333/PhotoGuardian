@@ -20,7 +20,7 @@ from pathlib import Path
 from idioma import t
 
 APP = "PhotoGuardian"
-VERSION = "1.5"
+VERSION = "1.6"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -678,19 +678,15 @@ class Guardian:
             ventanas, pids = buscar_ventanas(self.ajustes)
             if ventanas:
                 self._marcar_corriendo(ventanas)
-                if self.mostrada_por_usuario:
-                    self._aplicar_prioridad(ventanas, pids)
-                    return
-                escondidas = 0
-                for v in ventanas:
-                    if v["visible"] and esconder_ventana(v["hwnd"]):
-                        escondidas += 1
-                        self.registro.escribir(
-                            t("log_ventana_escondida", pid=v["pid"])
-                        )
-                self._aplicar_prioridad(ventanas, pids)
-                if escondidas:
+                if not self.mostrada_por_usuario and any(
+                    v["visible"] for v in ventanas
+                ):
+                    # La ventana la abrió el usuario por su cuenta (acceso
+                    # directo, menú de inicio...): no se esconde.
+                    self.mostrada_por_usuario = True
+                    self.registro.escribir(t("log_abierta_usuario"))
                     self._avisar()
+                self._aplicar_prioridad(ventanas, pids)
                 return
             if self.corriendo:
                 self.registro.escribir(t("log_ya_no_corriendo"))

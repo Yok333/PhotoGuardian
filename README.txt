@@ -32,7 +32,9 @@ CÓMO FUNCIONA
 - Si no está corriendo, la arranca con Chrome y esconde su ventana: no
   aparece en la barra de tareas.
 - Si ya corre, no hace nada (nunca abre dos copias).
-- Si está visible, la esconde, salvo que la hayas abierto tú desde el menú.
+- Si abres Google Photos tú mismo (desde el menú del escudo o desde su
+  propio acceso directo), deja la ventana visible. Solo esconde la
+  ventana que ella misma abre al arrancar.
 
 
 MENÚ (clic derecho en el escudo)
@@ -136,8 +138,9 @@ HOW IT WORKS
 - If it is not running, it starts it with Chrome and hides the window: no
   taskbar button.
 - If it is already running, it does nothing (never two copies).
-- If the window is visible, it hides it, unless you opened it yourself
-  from the menu.
+- If you open Google Photos yourself (from the shield menu or from its
+  own shortcut), it leaves the window visible. It only hides the window
+  it opens at startup.
 
 MENU (right-click the shield)
 -----------------------------
