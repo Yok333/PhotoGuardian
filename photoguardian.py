@@ -20,7 +20,7 @@ from pathlib import Path
 from idioma import t
 
 APP = "PhotoGuardian"
-VERSION = "1.4"
+VERSION = "1.5"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -343,6 +343,42 @@ def estado_prioridad(ventanas, pids):
     return "baja" if bajos == vistas else "normal"
 
 
+def subir_prioridad(ventanas, pids):
+    """Pone en prioridad normal los procesos de Chrome de Google Photos.
+
+    Se usa mientras la ventana está visible (el usuario la abrió para ver
+    sus fotos). Devuelve (cambiados, total).
+    """
+    try:
+        import psutil
+    except ImportError:
+        return 0, 0
+    familia = familia_chrome(ventanas, pids)
+    if not familia:
+        return 0, 0
+    cambiados = 0
+    for pid in familia:
+        try:
+            proceso = psutil.Process(pid)
+            if proceso.nice() != psutil.NORMAL_PRIORITY_CLASS:
+                proceso.nice(psutil.NORMAL_PRIORITY_CLASS)
+                cambiados += 1
+        except (psutil.Error, OSError):
+            continue
+    return cambiados, len(familia)
+
+
+def alguna_visible(ventanas):
+    """True si alguna ventana de Google Photos se ve ahora mismo."""
+    for v in ventanas:
+        try:
+            if user32.IsWindow(v["hwnd"]) and user32.IsWindowVisible(v["hwnd"]):
+                return True
+        except (OSError, ctypes.ArgumentError, KeyError):
+            continue
+    return False
+
+
 def bajar_prioridad(ventanas, pids):
     """Baja la prioridad de los procesos de Chrome de Google Photos.
 
@@ -536,7 +572,7 @@ class Guardian:
         self.ventana_hwnd = None
         self.mostrada_por_usuario = False
         self.ultimo_error = ""
-        self._prioridad_vistas = set()
+        self._prioridad_anunciada = None
         self._prioridad_ventanas = []
         self._prioridad_pids = {}
 
@@ -575,21 +611,29 @@ class Guardian:
         self._avisar()
 
     def _aplicar_prioridad(self, ventanas, pids):
-        """Pone en prioridad baja los procesos de Chrome de Google Photos."""
-        if not self.ajustes.get("prioridad_baja", True):
-            return
-        cambiados, total = bajar_prioridad(ventanas, pids)
+        """Pone la prioridad de Chrome de Google Photos según el momento.
+
+        Prioridad baja mientras trabaja escondido. Si la ventana está visible
+        (abierta desde el menú para ver fotos) o el ajuste prioridad_baja está
+        desactivado, los procesos van en prioridad normal.
+        """
+        bajar = bool(self.ajustes.get("prioridad_baja", True))
+        bajar = bajar and not alguna_visible(ventanas)
+        if bajar:
+            cambiados, total = bajar_prioridad(ventanas, pids)
+        else:
+            cambiados, total = subir_prioridad(ventanas, pids)
         if not total:
             return
         self._prioridad_ventanas = list(ventanas)
         self._prioridad_pids = dict(pids)
-        raices = {int(pid) for pid in pids} or {int(v["pid"]) for v in ventanas}
-        nuevas = raices - self._prioridad_vistas
-        if nuevas:
-            self._prioridad_vistas |= nuevas
-            self.registro.escribir(
-                t("log_prioridad_baja", cuantos=total, cambiados=cambiados)
-            )
+        deseado = "baja" if bajar else "normal"
+        if deseado != self._prioridad_anunciada:
+            self._prioridad_anunciada = deseado
+            self.registro.escribir(t(
+                "log_prioridad_baja" if bajar else "log_prioridad_normal",
+                cuantos=total, cambiados=cambiados,
+            ))
         if cambiados:
             self._avisar()
 
@@ -634,8 +678,8 @@ class Guardian:
             ventanas, pids = buscar_ventanas(self.ajustes)
             if ventanas:
                 self._marcar_corriendo(ventanas)
-                self._aplicar_prioridad(ventanas, pids)
                 if self.mostrada_por_usuario:
+                    self._aplicar_prioridad(ventanas, pids)
                     return
                 escondidas = 0
                 for v in ventanas:
@@ -644,6 +688,7 @@ class Guardian:
                         self.registro.escribir(
                             t("log_ventana_escondida", pid=v["pid"])
                         )
+                self._aplicar_prioridad(ventanas, pids)
                 if escondidas:
                     self._avisar()
                 return
@@ -655,6 +700,7 @@ class Guardian:
             self.mostrada_por_usuario = False
             self._prioridad_ventanas = []
             self._prioridad_pids = {}
+            self._prioridad_anunciada = None
             self._avisar()
             self._arrancar(self.ajustes, mostrar=False)
 
@@ -669,6 +715,7 @@ class Guardian:
                     mostrar_ventana(v["hwnd"])
                 self.mostrada_por_usuario = True
                 self.registro.escribir(t("log_mostrada_menu"))
+                self._aplicar_prioridad(ventanas, pids)
                 self._avisar()
                 return True
             self.mostrada_por_usuario = True
@@ -680,13 +727,14 @@ class Guardian:
     def esconder(self):
         """Esconde la ventana de Google Photos ahora mismo."""
         with self._lock:
-            ventanas, _pids = buscar_ventanas(self.ajustes)
+            ventanas, pids = buscar_ventanas(self.ajustes)
             self.mostrada_por_usuario = False
             for v in ventanas:
                 if esconder_ventana(v["hwnd"]):
                     self.registro.escribir(
                         t("log_escondida_menu", pid=v["pid"])
                     )
+            self._aplicar_prioridad(ventanas, pids)
             self._avisar()
             return bool(ventanas)
 
@@ -748,10 +796,9 @@ class Guardian:
                     break
 
     def bucle_prioridad(self):
-        """Reaplica la prioridad baja cada 5 s: Chrome puede volver a subirla."""
+        """Reaplica la prioridad cada 5 s: Chrome puede cambiarla por su cuenta."""
         while not self._parar.is_set():
-            if (not self.pausado and self.ajustes.get("prioridad_baja", True)
-                    and self._prioridad_ventanas):
+            if not self.pausado and self._prioridad_ventanas:
                 with self._lock:
                     try:
                         self._aplicar_prioridad(

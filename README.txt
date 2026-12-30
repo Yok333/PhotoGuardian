@@ -84,7 +84,10 @@ cambios se aplican en la siguiente revisión, sin reiniciar.
   gráfica. Déjalo vacío si quieres la aceleración por hardware de vuelta.
 - prioridad_baja: si es true (por defecto), PhotoGuardian baja la prioridad
   de los procesos de Chrome de Google Photos, para que la PC siga ágil
-  mientras el respaldo revisa las carpetas. Ponlo en false para prioridad normal.
+  mientras el respaldo revisa las carpetas. Si abres Google Photos desde el
+  menú, sus procesos van en prioridad normal mientras la ventana está
+  visible, y vuelven a prioridad baja al esconderse. Ponlo en false para
+  prioridad normal siempre.
 - Para forzar el idioma: variable de entorno PHOTOGUARDIAN_IDIOMA=es o en.
 
 
@@ -184,7 +187,9 @@ check, no restart needed.
   card. Empty it if you want hardware acceleration back.
 - prioridad_baja: when true (default), PhotoGuardian lowers the priority of
   the Google Photos Chrome processes, so the PC stays responsive while the
-  backup scans the folders. Set it to false for normal priority.
+  backup scans the folders. If you open Google Photos from the menu, its
+  processes use normal priority while the window is visible and return to
+  low priority when hidden. Set it to false for normal priority always.
 - To force the language: environment variable PHOTOGUARDIAN_IDIOMA=en or es.
 
 LOG

@@ -85,7 +85,7 @@ It is created the first time. Edit it with Notepad; changes apply on the next ch
 - `intervalo_segundos`: how often it checks (minimum 5).
 - `espera_arranque_segundos`: how long it waits for the window after launching (minimum 3).
 - `argumentos_chrome`: extra flags for Chrome when it opens Google Photos. By default `--disable-gpu`, so the hidden app does not use the graphics card. Empty it if you want hardware acceleration back (it takes effect the next time Google Photos starts).
-- `prioridad_baja`: when `true` (default), PhotoGuardian lowers the priority of the Google Photos Chrome processes, so the PC stays responsive while the backup scans the folders. Set it to `false` to keep normal priority.
+- `prioridad_baja`: when `true` (default), PhotoGuardian lowers the priority of the Google Photos Chrome processes, so the PC stays responsive while the backup scans the folders. When you open Google Photos from the shield menu, its processes go back to normal priority while the window is visible, and return to low priority when it is hidden. Set it to `false` to keep normal priority always.
 
 ## Log
 

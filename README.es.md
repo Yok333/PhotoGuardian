@@ -85,7 +85,7 @@ Se crea solo la primera vez. Se puede editar con el Bloc de notas; los cambios s
 - `intervalo_segundos`: cada cuánto revisa (mínimo 5).
 - `espera_arranque_segundos`: cuánto espera a que aparezca la ventana después de arrancarla (mínimo 3).
 - `argumentos_chrome`: opciones extra para Chrome al abrir Google Photos. Por defecto `--disable-gpu`, para que la app escondida no use la tarjeta gráfica. Déjalo vacío si quieres la aceleración por hardware de vuelta (se aplica la próxima vez que arranque Google Photos).
-- `prioridad_baja`: si es `true` (por defecto), PhotoGuardian baja la prioridad de los procesos de Chrome de Google Photos, para que la PC siga ágil mientras el respaldo revisa las carpetas. Ponlo en `false` si quieres la prioridad normal.
+- `prioridad_baja`: si es `true` (por defecto), PhotoGuardian baja la prioridad de los procesos de Chrome de Google Photos, para que la PC siga ágil mientras el respaldo revisa las carpetas. Cuando abres Google Photos desde el menú del escudo, sus procesos pasan a prioridad normal mientras la ventana está visible, y vuelven a prioridad baja cuando se esconde. Ponlo en `false` si quieres la prioridad normal siempre.
 
 ## Registro
 
