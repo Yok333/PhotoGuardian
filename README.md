@@ -45,6 +45,10 @@ To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can also 
 - It remembers when the last folder check and the last upload ended. The menu and the tooltip show those dates.
 - If Google Photos is open, not asking to sign in, and neither checks folders nor uploads for 24 h, it sends one notice that the backup is not moving.
 - When it downloads an update, it compares its SHA-256 sum with `SUMAS.txt` from the release before installing. If they do not match, it does not install and tells you.
+- It reads the page text (Windows Accessibility) to detect when Google Photos has backup turned off or paused, and it warns you. The sign-in texts cover more languages: Spanish, English, Portuguese, French, German, Italian, Dutch, Polish and Russian.
+- It warns you when the backup drive has low free space (less than 2 GB or 5% by default) and when space is back.
+- While Google Photos is hidden and idle, it restarts it once a day, after updating PhotoGuardian, and once if the backup has not moved for hours. This frees memory and applies Chrome options.
+- "Test now" shows whether the page reading works and a short sample of the text it reads. "Test the update" downloads and checks the update but does not install it. "History" shows the backup events of the last 7 days.
 - If it is not running, it starts it with Chrome and hides the window: no taskbar button.
 - If it is already running, it does nothing.
 - If you open Google Photos yourself (from the shield menu or from its own shortcut), it leaves the window visible. It only hides the window it opens at startup.
@@ -62,6 +66,8 @@ To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can also 
 | Google Photos priority | Shows whether the Google Photos Chrome processes are at low priority or normal. |
 | Backup | Shows what Google Photos is doing: checking folders, uploading, idle, sign-in needed, not running, or error. |
 | Last folder check / Last upload | Show when the last check of folders and the last upload ended. |
+| Test the update… | Downloads the latest installer and checks its SHA-256 against SUMAS.txt. It does not install it. |
+| History… | Shows a window with the backup events of the last 7 days. |
 | Test now | Checks Chrome, app_id, profile and window, and says in plain words what is wrong. |
 | Check for updates… | Looks for a new version on GitHub Releases and offers to download and install it. |
 | Open log | Opens the log file. |
@@ -71,7 +77,7 @@ Double-clicking the shield also opens Google Photos.
 
 The shield also shows a dot: green while it checks folders or uploads, red if sign-in is needed or Google Photos could not be opened, grey while monitoring is paused.
 
-PhotoGuardian also sends a notification when the folder check starts and ends, when the upload starts and ends, when Google Photos asks to sign in again, when the backup folder is missing, when the backup is not moving, when it cannot be opened, and when a new version is available (it checks GitHub once a day). In Settings you can turn notifications off, or turn off only the folder check or upload ones.
+PhotoGuardian also sends a notification when the folder check starts and ends, when the upload starts and ends, when Google Photos asks to sign in again, when backup is paused or off in Google Photos, when the backup folder is missing, when the backup drive has low free space, when the backup is not moving, when it cannot be opened, and when a new version is available (it checks GitHub once a day). In Settings you can turn notifications off, or turn off only the folder check or upload ones.
 
 ## Settings
 
@@ -94,7 +100,10 @@ It is created the first time. You can change it in the **Settings…** window of
   "horas_sin_actividad": 24,
   "avisos": true,
   "avisos_revision": true,
-  "avisos_subida": true
+  "avisos_subida": true,
+  "reinicio_seguro": true,
+  "reinicio_horas": 24,
+  "espacio_minimo_gb": 2
 }
 ```
 
@@ -112,7 +121,10 @@ It is created the first time. You can change it in the **Settings…** window of
 - `avisos`: `true` (default) sends notifications. `false` turns all of them off (events still go to the log).
 - `avisos_revision`: notifications when the folder check starts and ends.
 - `avisos_subida`: notifications when uploading starts and ends.
-- `estado.json` (in the same folder) keeps the dates of the last folder check and the last upload.
+- `estado.json` (in the same folder) keeps the dates of the last folder check, the last upload, the last safe restart and the PhotoGuardian version.
+- `reinicio_seguro`: `true` (default) lets PhotoGuardian close and reopen Google Photos when its window is hidden and the backup is idle: once a day, after updating PhotoGuardian, and once before warning that the backup is not moving. Never when the window is visible, checking folders or uploading.
+- `reinicio_horas`: how often it restarts Google Photos while idle (default 24, minimum 1).
+- `espacio_minimo_gb`: warns when the backup drive has less free space than this or less than 5% of its total (default 2; `0` turns it off).
 
 ## Log
 

@@ -47,6 +47,17 @@ CÓMO FUNCIONA
   página de inicio de sesión, manda un aviso de que el respaldo no avanza.
 - Al bajar una actualización, comprueba su suma SHA-256 contra SUMAS.txt
   de la release antes de instalar. Si no coincide, no instala y lo dice.
+- Lee los textos de la página (Accesibilidad de Windows) para ver si
+  Google Photos tiene el respaldo desactivado o en pausa, y lo avisa. Los
+  textos de inicio de sesión cubren más idiomas.
+- Avisa si queda poco espacio libre en la unidad del respaldo y cuando
+  vuelve el espacio.
+- Con Google Photos oculto y en espera, lo reinicia una vez al día,
+  después de actualizar PhotoGuardian y una vez si el respaldo lleva
+  horas parado.
+- «Probar ahora» muestra si funciona la lectura de página. «Probar la
+  actualización» descarga y comprueba la actualización, sin instalarla.
+  «Historial» muestra los sucesos del respaldo de los últimos 7 días.
 
 
 MENÚ (clic derecho en el escudo)
@@ -65,6 +76,9 @@ MENÚ (clic derecho en el escudo)
 - Respaldo: revisando carpetas, subiendo, en espera, falta iniciar sesión,
   no corre o error.
 - Última revisión / Última subida: dicen cuándo terminaron.
+- Probar la actualización…: baja el último instalador y comprueba su
+  SHA-256 contra SUMAS.txt. No lo instala.
+- Historial…: ventana con los sucesos del respaldo de los últimos 7 días.
 - Probar ahora: revisa Chrome, app_id, perfil y ventana, y dice qué falla.
 - Buscar actualización…: busca una versión nueva en GitHub Releases y
   ofrece descargarla e instalarla.
@@ -94,7 +108,10 @@ cambios se aplican en la siguiente revisión, sin reiniciar.
   "horas_sin_actividad": 24,
   "avisos": true,
   "avisos_revision": true,
-  "avisos_subida": true
+  "avisos_subida": true,
+  "reinicio_seguro": true,
+  "reinicio_horas": 24,
+  "espacio_minimo_gb": 2
 }
 
 - app_id: identificador de la app de Google Photos en Chrome (el del acceso
@@ -127,6 +144,13 @@ cambios se aplican en la siguiente revisión, sin reiniciar.
 - avisos: true (por defecto) manda notificaciones; false las apaga todas.
 - avisos_revision: avisos al empezar y terminar la revisión de carpetas.
 - avisos_subida: avisos al empezar y terminar la subida.
+- reinicio_seguro: si es true (por defecto), PhotoGuardian cierra y vuelve a
+  abrir Google Photos cuando está oculto y en espera: una vez al día,
+  después de actualizar PhotoGuardian y una vez si el respaldo lleva horas
+  parado. Nunca si la ventana está visible, revisando o subiendo.
+- reinicio_horas: cada cuántas horas reinicia en espera (por defecto 24).
+- espacio_minimo_gb: avisa si quedan menos GB libres que esto o menos del
+  5 % de la unidad del respaldo (por defecto 2; 0 lo desactiva).
 - Para forzar el idioma: variable de entorno PHOTOGUARDIAN_IDIOMA=es o en.
 
 
@@ -188,6 +212,16 @@ HOW IT WORKS
 - When it downloads an update, it checks its SHA-256 sum against SUMAS.txt
   from the release before installing. If they do not match, it does not
   install and tells you.
+- It reads the page text (Windows Accessibility) to detect when Google
+  Photos has backup turned off or paused, and it warns you. The sign-in
+  texts cover more languages.
+- It warns you when the backup drive has low free space and when space is
+  back.
+- While Google Photos is hidden and idle, it restarts it once a day,
+  after updating PhotoGuardian and once if backup has not moved for hours.
+- "Test now" shows whether page reading works. "Test the update"
+  downloads and checks the update without installing it. "History" shows
+  the backup events of the last 7 days.
 
 MENU (right-click the shield)
 -----------------------------
@@ -205,6 +239,9 @@ MENU (right-click the shield)
 - Backup: checking folders, uploading, idle, sign-in needed, not running,
   or error.
 - Last folder check / Last upload: when they ended.
+- Test the update…: downloads the latest installer and checks its SHA-256
+  against SUMAS.txt. It does not install it.
+- History…: window with the backup events of the last 7 days.
 - Test now: checks Chrome, app_id, profile and window and says what is wrong.
 - Check for updates…: looks for a new version on GitHub Releases and
   offers to download and install it.
@@ -233,7 +270,10 @@ check, no restart needed.
   "horas_sin_actividad": 24,
   "avisos": true,
   "avisos_revision": true,
-  "avisos_subida": true
+  "avisos_subida": true,
+  "reinicio_seguro": true,
+  "reinicio_horas": 24,
+  "espacio_minimo_gb": 2
 }
 
 - app_id: Google Photos app identifier in Chrome (from the shortcut's
@@ -265,6 +305,13 @@ check, no restart needed.
 - avisos: true (default) sends notifications; false turns all of them off.
 - avisos_revision: notifications when the folder check starts and ends.
 - avisos_subida: notifications when uploading starts and ends.
+- reinicio_seguro: when true (default), PhotoGuardian closes and reopens
+  Google Photos when it is hidden and idle: once a day, after updating
+  PhotoGuardian and once if backup has not moved for hours. Never when the
+  window is visible, checking folders or uploading.
+- reinicio_horas: how often it restarts while idle (default 24).
+- espacio_minimo_gb: warns when less than this many GB or less than 5% of
+  the backup drive is free (default 2; 0 turns it off).
 - To force the language: environment variable PHOTOGUARDIAN_IDIOMA=en or es.
 
 LOG

@@ -9,6 +9,7 @@ import ctypes
 import ctypes.wintypes as wt
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -23,7 +24,7 @@ import respaldo
 from idioma import t
 
 APP = "PhotoGuardian"
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -44,6 +45,9 @@ AJUSTES_POR_DEFECTO = {
     "avisos": True,
     "avisos_revision": True,
     "avisos_subida": True,
+    "reinicio_seguro": True,
+    "reinicio_horas": 24,
+    "espacio_minimo_gb": 2,
 }
 
 # --- API de Windows -------------------------------------------------------
@@ -67,6 +71,8 @@ user32.SetWindowPos.argtypes = [
     ctypes.c_int, ctypes.c_int, ctypes.c_uint,
 ]
 user32.SetWindowPos.restype = wt.BOOL
+user32.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
+user32.PostMessageW.restype = wt.BOOL
 user32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
 user32.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
 user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
@@ -82,6 +88,7 @@ user32.EnumWindows.restype = wt.BOOL
 SW_HIDE = 0
 SW_SHOW = 5
 SW_RESTORE = 9
+WM_CLOSE = 0x0010
 TOPMOST = wt.HWND(-1)
 NOTOPMOST = wt.HWND(-2)
 SWP_FLAGS = 0x0001 | 0x0002 | 0x0040  # sin tamaño, sin mover, mostrar
@@ -474,6 +481,14 @@ def esconder_ventana(hwnd):
     return not user32.IsWindowVisible(hwnd)
 
 
+def cerrar_ventana(hwnd):
+    """Pide a la ventana que se cierre, como al pulsar su botón de cerrar."""
+    try:
+        return bool(user32.PostMessageW(hwnd, WM_CLOSE, 0, 0))
+    except (OSError, ctypes.ArgumentError):
+        return False
+
+
 def mostrar_ventana(hwnd):
     if not user32.IsWindow(hwnd):
         return False
@@ -649,11 +664,31 @@ class Guardian:
         self._inicio = datetime.now()
         self._aviso_estancado = False
         self._carpeta_ok = None
-        estado_guardado = cargar_estado()
+        self._espacio_ok = None
+        self._reinicio_atasco_hecho = False
+        self._ultimo_intento_reinicio = 0.0
+        self.estado_guardado = cargar_estado()
+        estado_guardado = self.estado_guardado
         self.ultima_revision = _fecha_iso(
             estado_guardado.get("ultima_revision")
         )
         self.ultima_subida = _fecha_iso(estado_guardado.get("ultima_subida"))
+        self.ultimo_reinicio = _fecha_iso(
+            estado_guardado.get("ultimo_reinicio")
+        )
+        # Tras actualizar PhotoGuardian se reinicia Google Photos una vez,
+        # en cuanto esté oculto y en espera.
+        version_guardada = str(estado_guardado.get("version_photo") or "")
+        self._reinicio_pendiente = bool(
+            version_guardada and version_guardada != VERSION
+        )
+        if self.ultimo_reinicio is None:
+            self.ultimo_reinicio = datetime.now().replace(microsecond=0)
+        if (
+            version_guardada != VERSION
+            or estado_guardado.get("ultimo_reinicio") != self.ultimo_reinicio.isoformat(timespec="seconds")
+        ):
+            self._guardar_estado()
 
     def _avisar(self):
         if self.al_cambiar:
@@ -901,17 +936,21 @@ class Guardian:
             except Exception:
                 pass
 
-    def _guardar_fechas(self):
-        guardar_estado({
-            "ultima_revision": (
-                self.ultima_revision.isoformat(timespec="seconds")
-                if self.ultima_revision else ""
-            ),
-            "ultima_subida": (
-                self.ultima_subida.isoformat(timespec="seconds")
-                if self.ultima_subida else ""
-            ),
-        })
+    def _guardar_estado(self):
+        self.estado_guardado["ultima_revision"] = (
+            self.ultima_revision.isoformat(timespec="seconds")
+            if self.ultima_revision else ""
+        )
+        self.estado_guardado["ultima_subida"] = (
+            self.ultima_subida.isoformat(timespec="seconds")
+            if self.ultima_subida else ""
+        )
+        self.estado_guardado["ultimo_reinicio"] = (
+            self.ultimo_reinicio.isoformat(timespec="seconds")
+            if self.ultimo_reinicio else ""
+        )
+        self.estado_guardado["version_photo"] = VERSION
+        guardar_estado(self.estado_guardado)
 
     def _texto_fecha(self, fecha):
         if not fecha:
@@ -956,7 +995,11 @@ class Guardian:
             self._notificar(t("aviso_carpeta_falta", ruta=ruta))
 
     def _comprobar_estancado(self):
-        """Avisa una vez si el respaldo no avanza en las horas configuradas."""
+        """Avisa una vez si el respaldo no avanza en las horas configuradas.
+
+        Antes de avisar prueba una vez a reiniciar Google Photos (si está
+        oculto y en espera). Si tras el reinicio sigue sin avanzar, avisa.
+        """
         horas = _entero(self.ajustes.get("horas_sin_actividad"), 24, 0)
         if horas <= 0 or self.pausado or not self.corriendo:
             return
@@ -965,15 +1008,141 @@ class Guardian:
             return
         if self.estado_respaldo_val != respaldo.ESPERA:
             return
-        fechas = [f for f in (self.ultima_revision, self.ultima_subida) if f]
+        fechas = [
+            f for f in (self.ultima_revision, self.ultima_subida,
+                        self.ultimo_reinicio) if f
+        ]
         referencia = max(fechas) if fechas else self._inicio
         if (datetime.now() - referencia).total_seconds() < horas * 3600:
             return
         if self._aviso_estancado:
             return
+        if (
+            not self._reinicio_atasco_hecho
+            and self._puede_reiniciar()
+            and self._reiniciar_pwa(t("motivo_atasco"))
+        ):
+            return
         self._aviso_estancado = True
         self.registro.escribir(t("log_estancado", horas=horas))
         self._notificar(t("aviso_estancado", horas=horas))
+
+    def _puede_reiniciar(self):
+        """Dice si se puede cerrar y reabrir Google Photos sin molestar."""
+        if not bool(self.ajustes.get("reinicio_seguro", True)):
+            return False
+        if self.pausado or not self.corriendo:
+            return False
+        if self.estado_respaldo_val != respaldo.ESPERA:
+            return False
+        ventanas = list(self._prioridad_ventanas)
+        if not ventanas or alguna_visible(ventanas):
+            return False
+        return True
+
+    def _reiniciar_pwa(self, motivo):
+        """Cierra la ventana oculta de Google Photos y la vuelve a abrir.
+
+        Solo actúa si la ventana está oculta y el respaldo en espera. Nunca
+        cierra si el usuario la abrió o si está revisando o subiendo.
+        """
+        with self._lock:
+            if not self._puede_reiniciar():
+                return False
+            if time.time() - self._ultimo_intento_reinicio < 60:
+                return False
+            self._ultimo_intento_reinicio = time.time()
+            ventanas = list(self._prioridad_ventanas)
+            for v in ventanas:
+                cerrar_ventana(v["hwnd"])
+            fin = time.time() + 15
+            while time.time() < fin:
+                quedan, _pids = buscar_ventanas(self.ajustes)
+                if not quedan:
+                    break
+                time.sleep(0.5)
+            else:
+                self.registro.escribir(t("log_reinicio_falla"))
+                self._reinicio_pendiente = False
+                return False
+            self._detector.olvidar()
+            self._pagina_texto = ""
+            self._prioridad_ventanas = []
+            self._prioridad_pids = {}
+            self._prioridad_anunciada = None
+            self.corriendo = False
+            self.desde = None
+            self.ventana_hwnd = None
+            ok = self._arrancar(self.ajustes, mostrar=False)
+            if ok:
+                self.ultimo_reinicio = datetime.now().replace(microsecond=0)
+                self._reinicio_atasco_hecho = True
+                self._reinicio_pendiente = False
+                self._guardar_estado()
+                self.registro.escribir(t("log_reiniciado", motivo=motivo))
+                self._avisar()
+            return ok
+
+    def _comprobar_reinicio(self):
+        """Reinicia Google Photos en espera: tras actualizar o una vez al día."""
+        if not self._puede_reiniciar():
+            return
+        if self._reinicio_pendiente:
+            self._reiniciar_pwa(t("motivo_version"))
+            return
+        horas = _entero(self.ajustes.get("reinicio_horas"), 24, 1)
+        if not self.ultimo_reinicio:
+            return
+        if (datetime.now() - self.ultimo_reinicio).total_seconds() < horas * 3600:
+            return
+        self._reiniciar_pwa(t("motivo_diario"))
+
+    def _comprobar_espacio(self):
+        """Avisa si queda poco espacio libre en la unidad del respaldo."""
+        ruta = str(self.ajustes.get("carpeta_respaldo") or "").strip()
+        minimo_gb = _entero(self.ajustes.get("espacio_minimo_gb"), 2, 0)
+        if not ruta or minimo_gb <= 0 or not Path(ruta).is_dir():
+            if not ruta or minimo_gb <= 0:
+                self._espacio_ok = None
+            return
+        try:
+            uso = shutil.disk_usage(ruta)
+        except OSError:
+            return
+        if not uso.total:
+            self._espacio_ok = None
+            return
+        minimo = max(minimo_gb * 1024 ** 3, uso.total * 0.05)
+        poco = uso.free < minimo
+        libre = f"{uso.free / 1024 ** 3:.1f}"
+        total = f"{uso.total / 1024 ** 3:.0f}"
+        if self._espacio_ok is None:
+            self._espacio_ok = not poco
+            if poco:
+                self.registro.escribir(
+                    t("log_espacio_poco", ruta=ruta, libre=libre, total=total)
+                )
+                self._notificar(
+                    t("aviso_espacio_poco", ruta=ruta, libre=libre, total=total)
+                )
+            return
+        if poco == (not self._espacio_ok):
+            return
+        self._espacio_ok = not poco
+        if poco:
+            self.registro.escribir(
+                t("log_espacio_poco", ruta=ruta, libre=libre, total=total)
+            )
+            self._notificar(
+                t("aviso_espacio_poco", ruta=ruta, libre=libre, total=total)
+            )
+        else:
+            self.registro.escribir(
+                t("log_espacio_ok", ruta=ruta, libre=libre, total=total)
+            )
+            self._notificar(
+                t("aviso_espacio_ok", ruta=ruta, libre=libre, total=total)
+            )
 
     def _marcar_error_respaldo(self):
         self._aplicar_estado_respaldo("error")
@@ -998,13 +1167,19 @@ class Guardian:
             aviso_clave, log_clave = "aviso_revisando", "log_respaldo_revisando"
             categoria = "revision"
             self._aviso_estancado = False
+            self._reinicio_atasco_hecho = False
         elif nuevo == respaldo.SESION:
             aviso_clave, log_clave = "aviso_sesion", "log_respaldo_sesion"
+        elif nuevo == respaldo.PAUSADO:
+            aviso_clave, log_clave = (
+                "aviso_respaldo_pausado", "log_respaldo_pausado"
+            )
         elif nuevo == "error":
             aviso_clave, log_clave = "aviso_error", "log_respaldo_error"
         elif nuevo == respaldo.SUBIENDO:
             log_clave = "log_respaldo_subiendo"
             self._aviso_estancado = False
+            self._reinicio_atasco_hecho = False
             if viejo == respaldo.REVISANDO:
                 aviso_clave, categoria = "aviso_revision_a_subida", "revision"
             else:
@@ -1025,7 +1200,7 @@ class Guardian:
             self.ultima_subida = ahora
             guardar = True
         if guardar:
-            self._guardar_fechas()
+            self._guardar_estado()
         if log_clave:
             self.registro.escribir(t(log_clave))
         if aviso_clave:
@@ -1039,6 +1214,7 @@ class Guardian:
         estado = respaldo.APAGADO
         if self._paso_pagina == 0:
             self._comprobar_carpeta()
+            self._comprobar_espacio()
         if ventanas:
             familia = familia_chrome(ventanas, pids)
             raices = {int(pid) for pid in pids} or {
@@ -1071,6 +1247,7 @@ class Guardian:
         if estado == respaldo.APAGADO and self.ultimo_error and not self.corriendo:
             estado = "error"
         self._aplicar_estado_respaldo(estado)
+        self._comprobar_reinicio()
         self._comprobar_estancado()
         if ventanas:
             self._aplicar_prioridad(ventanas, pids)
@@ -1136,6 +1313,21 @@ class Guardian:
         if ventanas:
             visible = t("si") if alguna_visible(ventanas) else t("no")
             lineas.append(t("diag_ventana_ok", cuantas=len(ventanas), visible=visible))
+            try:
+                texto = accesibilidad.texto_ventana(ventanas[0]["hwnd"])
+            except Exception:
+                texto = ""
+            if len(texto) > 250:
+                lineas.append(t("diag_pagina_ok"))
+            else:
+                lineas.append(t("diag_pagina_sin"))
+            resumen = " ".join((texto or "").split())[:160]
+            if resumen:
+                lineas.append(t("diag_pagina_texto", texto=resumen))
+            if respaldo.pagina_pide_sesion(texto):
+                lineas.append(t("diag_pagina_sesion"))
+            if respaldo.pagina_respaldo_pausado(texto):
+                lineas.append(t("diag_pagina_pausa"))
         else:
             problemas += 1
             lineas.append(t("diag_ventana_falta"))
@@ -1143,6 +1335,29 @@ class Guardian:
         if ruta_respaldo:
             if Path(ruta_respaldo).is_dir():
                 lineas.append(t("diag_carpeta_ok", ruta=ruta_respaldo))
+                minimo_gb = _entero(
+                    self.ajustes.get("espacio_minimo_gb"), 2, 0
+                )
+                if minimo_gb > 0:
+                    try:
+                        uso = shutil.disk_usage(ruta_respaldo)
+                    except OSError:
+                        uso = None
+                    if uso and uso.total:
+                        libre = f"{uso.free / 1024 ** 3:.1f}"
+                        total = f"{uso.total / 1024 ** 3:.0f}"
+                        minimo = max(
+                            minimo_gb * 1024 ** 3, uso.total * 0.05
+                        )
+                        if uso.free < minimo:
+                            problemas += 1
+                            lineas.append(t(
+                                "diag_espacio_poco", libre=libre, total=total
+                            ))
+                        else:
+                            lineas.append(t(
+                                "diag_espacio_ok", libre=libre, total=total
+                            ))
             else:
                 problemas += 1
                 lineas.append(t("diag_carpeta_falta", ruta=ruta_respaldo))
@@ -1282,6 +1497,32 @@ def ejecutar():
             except OSError as error:
                 registro.escribir(t("log_error_registro", error=error))
 
+    def accion_probar_actualizacion(icono, _item):
+        def trabajo():
+            notificar(icono, t("act_prueba_inicio"))
+            try:
+                bien, version, detalle = actualizar.probar_actualizacion()
+            except Exception as error:
+                bien, version, detalle = False, "", repr(error)
+            if bien:
+                registro.escribir(t(
+                    "log_act_prueba_ok", version=version, suma=detalle
+                ))
+                aviso(APP, t("act_prueba_ok", version=version, suma=detalle))
+            else:
+                registro.escribir(t("log_act_prueba_mala", error=detalle))
+                aviso(APP, t(
+                    "act_prueba_mala", version=version, error=detalle
+                ))
+            return True
+        en_hilo(trabajo, icono)
+
+    def accion_historial(icono, _item):
+        def trabajo():
+            actualizar.lanzar_historial()
+            return True
+        en_hilo(trabajo, icono)
+
     def accion_salir(icono, _item):
         guardian.detener()
         icono.stop()
@@ -1384,7 +1625,11 @@ def ejecutar():
         ),
         pystray.MenuItem(t("menu_probar"), accion_probar),
         pystray.MenuItem(t("menu_actualizar"), accion_actualizar),
+        pystray.MenuItem(
+            t("menu_probar_actualizacion"), accion_probar_actualizacion
+        ),
         pystray.MenuItem(t("menu_registro"), accion_registro),
+        pystray.MenuItem(t("menu_historial"), accion_historial),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(t("menu_salir"), accion_salir),
     )
@@ -1395,7 +1640,7 @@ def ejecutar():
             return imagen_con_punto(base_icono, (148, 163, 184, 255))
         if estado_respaldo in (respaldo.REVISANDO, respaldo.SUBIENDO):
             return imagen_con_punto(base_icono, (34, 197, 94, 255))
-        if estado_respaldo in (respaldo.SESION, "error"):
+        if estado_respaldo in (respaldo.SESION, respaldo.PAUSADO, "error"):
             return imagen_con_punto(base_icono, (239, 68, 68, 255))
         return base_icono
 
@@ -1444,6 +1689,10 @@ def main():
     if "--ajustes" in sys.argv:
         from ajustes_ventana import ventana_ajustes
         ventana_ajustes()
+        return
+    if "--historial" in sys.argv:
+        from historial_ventana import ventana_historial
+        ventana_historial()
         return
     sys.exit(ejecutar())
 

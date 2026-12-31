@@ -172,10 +172,54 @@ def instalar_y_reabrir(exe_app, setup):
     )
 
 
+def probar_actualizacion(url=API, progreso=None):
+    """Baja el instalador de la última release, comprueba su SHA-256 y lo borra.
+
+    No instala nada. Devuelve (bien, version, detalle).
+    """
+    info = ultima_info(url)
+    version = info.get("version") or ""
+    if not version:
+        return False, "", "no se pudo leer la última release de GitHub"
+    if not info.get("instalador"):
+        return False, version, "la última release no trae instalador"
+    if not info.get("sumas"):
+        return False, version, "la última release no trae SUMAS.txt"
+    destino = (
+        Path(tempfile.gettempdir())
+        / "PhotoGuardian-Prueba-Actualizacion.exe"
+    )
+    try:
+        archivo = descargar(info["instalador"], destino, progreso)
+        bien, detalle = verificar_descarga(archivo, info["sumas"])
+        return bien, version, detalle
+    except Exception as error:
+        return False, version, f"no se pudo descargar: {error}"
+    finally:
+        try:
+            destino.unlink()
+        except OSError:
+            pass
+
+
+def lanzar_ventana(argumento):
+    """Abre una ventana auxiliar (--ajustes, --historial) en otro proceso."""
+    if getattr(sys, "frozen", False):
+        orden = [sys.executable, argumento]
+    else:
+        orden = [
+            sys.executable,
+            str(Path(__file__).with_name("photoguardian.py")),
+            argumento,
+        ]
+    subprocess.Popen(orden, close_fds=True)
+
+
 def lanzar_ajustes():
     """Abre la ventana de ajustes en un proceso aparte."""
-    if getattr(sys, "frozen", False):
-        orden = [sys.executable, "--ajustes"]
-    else:
-        orden = [sys.executable, str(Path(__file__).with_name("photoguardian.py")), "--ajustes"]
-    subprocess.Popen(orden, close_fds=True)
+    lanzar_ventana("--ajustes")
+
+
+def lanzar_historial():
+    """Abre la ventana del historial en un proceso aparte."""
+    lanzar_ventana("--historial")

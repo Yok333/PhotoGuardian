@@ -20,10 +20,12 @@ CAMPOS = (
     ("espera_arranque_segundos", "ajuste_espera", "ajuste_espera_ayuda"),
     ("carpeta_respaldo", "ajuste_carpeta", "ajuste_carpeta_ayuda"),
     ("horas_sin_actividad", "ajuste_horas", "ajuste_horas_ayuda"),
+    ("espacio_minimo_gb", "ajuste_espacio", "ajuste_espacio_ayuda"),
+    ("reinicio_horas", "ajuste_reinicio_horas", "ajuste_reinicio_horas_ayuda"),
 )
 MINIMOS = {
     "intervalo_segundos": 5, "espera_arranque_segundos": 3,
-    "horas_sin_actividad": 0,
+    "horas_sin_actividad": 0, "espacio_minimo_gb": 0, "reinicio_horas": 1,
 }
 INTERRUPTORES = (
     ("prioridad_baja", "ajuste_prioridad"),
@@ -31,6 +33,7 @@ INTERRUPTORES = (
     ("avisos", "ajuste_avisos"),
     ("avisos_revision", "ajuste_avisos_revision"),
     ("avisos_subida", "ajuste_avisos_subida"),
+    ("reinicio_seguro", "ajuste_reinicio"),
 )
 
 

@@ -70,6 +70,7 @@ def main():
         "--hidden-import", "accesibilidad",
         "--hidden-import", "actualizar",
         "--hidden-import", "ajustes_ventana",
+        "--hidden-import", "historial_ventana",
         "--collect-all", "pystray",
         "photoguardian.py",
     ], registro)
