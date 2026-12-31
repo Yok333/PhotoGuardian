@@ -24,7 +24,8 @@ import respaldo
 from idioma import t
 
 APP = "PhotoGuardian"
-VERSION = "1.10.0"
+URL_PHOTOS = "https://photos.google.com/"
+VERSION = "1.11.0"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -560,13 +561,47 @@ def lanzar_pwa(ajustes):
     )
 
 
-def esperar_ventanas(ajustes, segundos, parar=None):
-    """Espera a que aparezca la ventana de la PWA."""
+def lanzar_visor(ajustes):
+    """Abre una ventana aparte de Google Photos para ver fotos.
+
+    No es la app del respaldo: es una ventana de Chrome en modo app con la
+    misma cuenta. Lanza OSError si no puede.
+    """
+    exe = ruta_chrome(ajustes)
+    if exe is None:
+        raise OSError(t("falta_chrome"))
+    argumentos = [str(exe)]
+    perfil = str(ajustes.get("perfil") or "").strip()
+    if perfil:
+        argumentos.append(f"--profile-directory={perfil}")
+    argumentos.append(f"--app={URL_PHOTOS}")
+    extra = ajustes.get("argumentos_chrome") or ""
+    if isinstance(extra, list):
+        partes = [str(parte) for parte in extra if str(parte).strip()]
+    else:
+        partes = str(extra).split()
+    argumentos.extend(partes)
+    subprocess.Popen(
+        argumentos, cwd=str(exe.parent),
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, close_fds=True,
+        creationflags=0x00000008 | 0x00000200,  # DETACHED | NEW_GROUP
+    )
+
+
+def esperar_ventanas(ajustes, segundos, parar=None, excluir=None):
+    """Espera a que aparezca una ventana de Google Photos nueva.
+
+    Las ventanas de `excluir` (la del respaldo u otra de ver fotos) no
+    cuentan como nuevas.
+    """
     fin = time.time() + max(1, segundos)
+    excluir = set(excluir or ())
     while True:
         ventanas, _pids = buscar_ventanas(ajustes)
-        if ventanas:
-            return ventanas
+        nuevas = [v for v in ventanas if v["hwnd"] not in excluir]
+        if nuevas:
+            return nuevas
         if time.time() >= fin:
             return []
         if parar is not None and parar.is_set():
@@ -669,6 +704,13 @@ class Guardian:
         self._ultimo_intento_reinicio = 0.0
         self.estado_guardado = cargar_estado()
         estado_guardado = self.estado_guardado
+        self.hwnd_respaldo = None
+        try:
+            valor = int(estado_guardado.get("hwnd_respaldo") or 0)
+            if valor > 0:
+                self.hwnd_respaldo = valor
+        except (TypeError, ValueError):
+            self.hwnd_respaldo = None
         self.ultima_revision = _fecha_iso(
             estado_guardado.get("ultima_revision")
         )
@@ -757,8 +799,38 @@ class Guardian:
         if cambiados:
             self._avisar()
 
+    def _elegir_respaldo(self, ventanas):
+        """Devuelve la ventana que es el respaldo (la oculta de PhotoGuardian).
+
+        Las demás ventanas de Google Photos (la de ver fotos) no son el
+        respaldo y no se tocan.
+        """
+        if not ventanas:
+            return []
+        if self.hwnd_respaldo is not None:
+            for v in ventanas:
+                if v["hwnd"] == self.hwnd_respaldo:
+                    return [v]
+            # La ventana conocida ya no está. Si hay otra oculta, es el respaldo.
+            ocultas = [v for v in ventanas if not v["visible"]]
+            if ocultas:
+                self.hwnd_respaldo = ocultas[0]["hwnd"]
+                self._guardar_estado()
+                return [ocultas[0]]
+            # Solo quedan visibles (la ventana de ver fotos): el respaldo
+            # no está corriendo.
+            self.hwnd_respaldo = None
+            self._guardar_estado()
+            return []
+        ocultas = [v for v in ventanas if not v["visible"]]
+        elegida = ocultas[0] if ocultas else ventanas[0]
+        self.hwnd_respaldo = elegida["hwnd"]
+        self._guardar_estado()
+        return [elegida]
+
     def _arrancar(self, ajustes, mostrar=False):
         """Lanza la PWA, espera su ventana y la esconde (o la muestra)."""
+        previas = {v["hwnd"] for v in buscar_ventanas(ajustes)[0]}
         try:
             lanzar_pwa(ajustes)
         except (OSError, ValueError) as error:
@@ -766,7 +838,9 @@ class Guardian:
             self.registro.escribir(t("log_no_arranca", error=error))
             self._marcar_error_respaldo()
             return False
-        ventanas = esperar_ventanas(ajustes, self.espera(), self._parar)
+        ventanas = esperar_ventanas(
+            ajustes, self.espera(), self._parar, excluir=previas
+        )
         if not ventanas:
             self.ultimo_error = t("ventana_no_aparecio")
             self.registro.escribir(
@@ -777,6 +851,8 @@ class Guardian:
         self.ultimo_error = ""
         self.corriendo = True
         self.ventana_hwnd = tuple(sorted(v["hwnd"] for v in ventanas))
+        self.hwnd_respaldo = ventanas[0]["hwnd"]
+        self._guardar_estado()
         self.desde = datetime.now()
         pid = ventanas[0]["pid"]
         if mostrar:
@@ -797,6 +873,7 @@ class Guardian:
             if self.pausado:
                 return
             ventanas, pids = buscar_ventanas(self.ajustes)
+            ventanas = self._elegir_respaldo(ventanas)
             if ventanas:
                 self._marcar_corriendo(ventanas)
                 if not self.mostrada_por_usuario and any(
@@ -824,29 +901,55 @@ class Guardian:
             self._arrancar(self.ajustes, mostrar=False)
 
     def abrir(self):
-        """Muestra la ventana de Google Photos por encima (o la arranca)."""
+        """Abre una ventana aparte de Google Photos para ver fotos.
+
+        La ventana oculta del respaldo no se toca: si cierras la de ver con
+        la X, el respaldo sigue escondido y no relee las carpetas.
+        """
         with self._lock:
             self._recargar_si_cambio()
-            ventanas, pids = buscar_ventanas(self.ajustes)
-            if ventanas:
-                self._marcar_corriendo(ventanas)
-                for v in ventanas:
+            todas, pids = buscar_ventanas(self.ajustes)
+            respaldo = self._elegir_respaldo(todas)
+            if not respaldo:
+                # El respaldo no corre: se arranca escondido, como siempre.
+                self._arrancar(self.ajustes, mostrar=False)
+                todas, pids = buscar_ventanas(self.ajustes)
+            visores = [
+                v for v in todas if v["hwnd"] != self.hwnd_respaldo
+            ]
+            if visores:
+                # Ya hay una ventana de ver fotos: se pone delante.
+                for v in visores:
                     mostrar_ventana(v["hwnd"])
-                self.mostrada_por_usuario = True
-                self.registro.escribir(t("log_mostrada_menu"))
-                self._aplicar_prioridad(ventanas, pids)
-                self._avisar()
+                self.registro.escribir(t("log_mostrada_ver"))
                 return True
-            self.mostrada_por_usuario = True
-            ok = self._arrancar(self.ajustes, mostrar=True)
-            if not ok:
-                self.mostrada_por_usuario = False
-            return ok
+            previas = {v["hwnd"] for v in todas}
+            try:
+                lanzar_visor(self.ajustes)
+            except (OSError, ValueError) as error:
+                self.ultimo_error = str(error)
+                self.registro.escribir(t("log_no_abre_ver", error=error))
+                return False
+            nuevas = esperar_ventanas(
+                self.ajustes, self.espera(), self._parar, excluir=previas
+            )
+            if not nuevas:
+                self.ultimo_error = t("ventana_no_aparecio")
+                self.registro.escribir(
+                    t("log_visor_no_aparece", segundos=self.espera())
+                )
+                return False
+            self.ultimo_error = ""
+            for v in nuevas:
+                mostrar_ventana(v["hwnd"])
+            self.registro.escribir(t("log_mostrada_ver"))
+            return True
 
     def esconder(self):
-        """Esconde la ventana de Google Photos ahora mismo."""
+        """Esconde la ventana del respaldo, si estaba visible."""
         with self._lock:
             ventanas, pids = buscar_ventanas(self.ajustes)
+            ventanas = self._elegir_respaldo(ventanas)
             self.mostrada_por_usuario = False
             for v in ventanas:
                 if esconder_ventana(v["hwnd"]):
@@ -950,6 +1053,7 @@ class Guardian:
             if self.ultimo_reinicio else ""
         )
         self.estado_guardado["version_photo"] = VERSION
+        self.estado_guardado["hwnd_respaldo"] = self.hwnd_respaldo or ""
         guardar_estado(self.estado_guardado)
 
     def _texto_fecha(self, fecha):
@@ -1038,6 +1142,10 @@ class Guardian:
         ventanas = list(self._prioridad_ventanas)
         if not ventanas or alguna_visible(ventanas):
             return False
+        # Si hay una ventana de ver fotos abierta, no se reinicia nada.
+        todas, _pids = buscar_ventanas(self.ajustes)
+        if len(todas) != len(ventanas):
+            return False
         return True
 
     def _reiniciar_pwa(self, motivo):
@@ -1053,11 +1161,15 @@ class Guardian:
                 return False
             self._ultimo_intento_reinicio = time.time()
             ventanas = list(self._prioridad_ventanas)
+            antiguas = {v["hwnd"] for v in ventanas}
             for v in ventanas:
                 cerrar_ventana(v["hwnd"])
             fin = time.time() + 15
             while time.time() < fin:
-                quedan, _pids = buscar_ventanas(self.ajustes)
+                quedan = [
+                    v for v in buscar_ventanas(self.ajustes)[0]
+                    if v["hwnd"] in antiguas
+                ]
                 if not quedan:
                     break
                 time.sleep(0.5)
@@ -1073,6 +1185,7 @@ class Guardian:
             self.corriendo = False
             self.desde = None
             self.ventana_hwnd = None
+            self.hwnd_respaldo = None
             ok = self._arrancar(self.ajustes, mostrar=False)
             if ok:
                 self.ultimo_reinicio = datetime.now().replace(microsecond=0)
@@ -1310,6 +1423,7 @@ class Guardian:
                 problemas += 1
                 lineas.append(t("diag_perfil_falta", perfil=perfil))
         ventanas, _pids = buscar_ventanas(self.ajustes)
+        ventanas = [v for v in ventanas if v["hwnd"] == self.hwnd_respaldo] or ventanas
         if ventanas:
             visible = t("si") if alguna_visible(ventanas) else t("no")
             lineas.append(t("diag_ventana_ok", cuantas=len(ventanas), visible=visible))

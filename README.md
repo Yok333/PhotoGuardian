@@ -51,14 +51,14 @@ To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can also 
 - "Test now" shows whether the page reading works and a short sample of the text it reads. "Test the update" downloads and checks the update but does not install it. "History" shows the backup events of the last 7 days.
 - If it is not running, it starts it with Chrome and hides the window: no taskbar button.
 - If it is already running, it does nothing.
-- If you open Google Photos yourself (from the shield menu or from its own shortcut), it leaves the window visible. It only hides the window it opens at startup.
+- "Open Google Photos" in the shield menu opens a separate viewing window; closing it with X does not stop the hidden backup window. If you open Google Photos yourself from its own shortcut, it leaves that window visible. Only the window it opens at startup is hidden.
 
 ## Menu (right-click the shield)
 
 | Item | What it does |
 | --- | --- |
-| Open Google Photos | Brings the window to the front. If it was not running, it starts it and leaves it visible until you click "Hide Google Photos" or quit the app. |
-| Hide Google Photos | Hides the window right away. |
+| Open Google Photos | Opens a separate Google Photos window for viewing. The hidden backup window is not touched: closing this window with X does not stop the backup or restart the folder check. |
+| Hide Google Photos | Hides the backup window right away, if it was visible. |
 | Pause monitoring / Resume monitoring | Stops checking and launching without closing PhotoGuardian. |
 | Start with Windows | Turns automatic startup on or off. |
 | Settings… | Opens a simple window to change the settings without editing files. |

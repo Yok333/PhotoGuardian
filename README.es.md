@@ -51,14 +51,14 @@ Para quitarlo: Configuración de Windows > Aplicaciones > PhotoGuardian > Desins
 - «Probar ahora» muestra si funciona la lectura de página y un trozo de lo que lee. «Probar la actualización» descarga y comprueba la actualización, pero no la instala. «Historial» muestra los sucesos del respaldo de los últimos 7 días.
 - Si no está corriendo, la arranca con Chrome y esconde su ventana: no aparece en la barra de tareas.
 - Si ya corre, no hace nada.
-- Si abres Google Photos tú mismo (desde el menú del escudo o desde su propio acceso directo), deja la ventana visible. Solo esconde la ventana que ella misma abre al arrancar.
+- «Abrir Google Photos» del menú abre una ventana aparte para ver fotos; si la cierras con la X, la ventana oculta del respaldo sigue. Si abres Google Photos tú mismo desde su propio acceso directo, deja esa ventana visible. Solo esconde la ventana que ella misma abre al arrancar.
 
 ## Menú (clic derecho en el escudo)
 
 | Opción | Qué hace |
 | --- | --- |
-| Abrir Google Photos | Muestra la ventana por encima. Si no estaba corriendo, la arranca y la deja visible hasta que pulses "Esconder" o cierres la app. |
-| Esconder Google Photos | Esconde la ventana ahora mismo. |
+| Abrir Google Photos | Abre una ventana aparte de Google Photos para ver fotos. La ventana oculta del respaldo no se toca: si cierras esta con la X, el respaldo sigue y no reinicia la lectura de carpetas. |
+| Esconder Google Photos | Esconde la ventana del respaldo ahora mismo, si estaba visible. |
 | Pausar vigilancia / Reanudar | Deja de revisar y arrancar sin cerrar PhotoGuardian. |
 | Iniciar con Windows | Activa o desactiva el arranque automático. |
 | Ajustes… | Abre una ventana sencilla para cambiar los ajustes sin editar archivos. |

@@ -32,9 +32,10 @@ CÓMO FUNCIONA
 - Si no está corriendo, la arranca con Chrome y esconde su ventana: no
   aparece en la barra de tareas.
 - Si ya corre, no hace nada (nunca abre dos copias).
-- Si abres Google Photos tú mismo (desde el menú del escudo o desde su
-  propio acceso directo), deja la ventana visible. Solo esconde la
-  ventana que ella misma abre al arrancar.
+- «Abrir Google Photos» abre una ventana aparte para ver fotos; si la
+  cierras con la X, el respaldo sigue. Si abres Google Photos tú mismo
+  desde su propio acceso directo, deja esa ventana visible. Solo esconde
+  la ventana que ella misma abre al arrancar.
 - Si Google Photos pide iniciar sesión, lo avisa: lo mira en el título de
   la ventana y, con la Accesibilidad de Windows, en los textos de la
   página (también con la ventana escondida). Para eso añade la opción
@@ -62,10 +63,10 @@ CÓMO FUNCIONA
 
 MENÚ (clic derecho en el escudo)
 --------------------------------
-- Abrir Google Photos: muestra la ventana por encima. Si no estaba
-  corriendo, la arranca y la deja visible hasta que pulses "Esconder" o
-  hasta que cierres la app.
-- Esconder Google Photos: esconde la ventana ahora mismo.
+- Abrir Google Photos: abre una ventana aparte para ver fotos. La ventana
+  oculta del respaldo no se toca: si cierras la de ver con la X, el
+  respaldo sigue y no reinicia la lectura de carpetas.
+- Esconder Google Photos: esconde la ventana del respaldo, si estaba visible.
 - Pausar vigilancia / Reanudar: deja de revisar y arrancar sin cerrar
   PhotoGuardian.
 - Iniciar con Windows: activa o desactiva el arranque automático.
@@ -199,9 +200,10 @@ HOW IT WORKS
 - If it is not running, it starts it with Chrome and hides the window: no
   taskbar button.
 - If it is already running, it does nothing (never two copies).
-- If you open Google Photos yourself (from the shield menu or from its
-  own shortcut), it leaves the window visible. It only hides the window
-  it opens at startup.
+- "Open Google Photos" (shield menu) opens a separate viewing window; if
+  you close it with X, the backup window keeps running. If you open
+  Google Photos yourself from its own shortcut, that window is left
+  visible. Only the window opened at startup is hidden.
 - Every 15 s it checks that the backup folder (E:\Pictures by default)
   exists. It warns if the drive is missing or its letter changed, and
   when the folder is back.
@@ -225,9 +227,10 @@ HOW IT WORKS
 
 MENU (right-click the shield)
 -----------------------------
-- Open Google Photos: shows the window on top. If it was not running, it
-  starts it and leaves it visible until you click "Hide" or quit the app.
-- Hide Google Photos: hides the window right now.
+- Open Google Photos: opens a separate window for viewing photos. The
+  hidden backup window is not touched: if you close the viewing window
+  with X, backup keeps running and does not re-read the folders.
+- Hide Google Photos: hides the backup window, if it was visible.
 - Pause monitoring / Resume: stops checking and starting without closing
   PhotoGuardian.
 - Start with Windows: turns automatic startup on or off.
