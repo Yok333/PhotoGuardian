@@ -1,8 +1,9 @@
 """Detecta qué está haciendo Google Photos: revisar carpetas, subir o esperar.
 
-No lee la página ni los archivos: solo mira la actividad de los procesos de
-Chrome de Google Photos (CPU y disco del proceso principal), la red del equipo
-y el título de la ventana. Es una estimación, suficiente para avisar.
+Mira la actividad de los procesos de Chrome de Google Photos (CPU y disco del
+proceso principal), la red del equipo, el título de la ventana y, si se la
+pasan, los textos de la página leídos con la Accesibilidad de Windows. No lee
+archivos. Es una estimación, suficiente para avisar.
 """
 
 import time
@@ -26,9 +27,29 @@ MUESTRAS_QUIETAS = 4      # 20 s sin actividad para decir «en espera»
 
 # Textos del título de la ventana que indican que hay que iniciar sesión.
 TITULOS_SESION = (
-    "sign in", "iniciar sesión", "iniciar sesion",
+    "sign in", "signin", "sign-in", "log in", "login",
+    "iniciar sesión", "iniciar sesion", "inicia sesión", "inicia sesion",
     "google accounts", "accounts.google", "cuentas de google",
+    "accede a tu cuenta", "identifícate", "identificate", "conéctate",
+    "conectate",
 )
+
+# Textos de la página (leídos con la Accesibilidad de Windows) que indican
+# que Google Photos pide iniciar sesión.
+TEXTOS_SESION_PAGINA = (
+    "use your google account", "usa tu cuenta de google",
+    "email or phone", "correo electrónico o teléfono", "correo o teléfono",
+    "forgot email", "¿olvidaste tu correo",
+    "to continue to google photos", "para continuar a google photos",
+    "sign in", "iniciar sesión", "iniciar sesion", "inicia sesión",
+    "accede a tu cuenta", "identifícate", "log in",
+)
+
+
+def pagina_pide_sesion(texto):
+    """True si los textos de la página son los de la pantalla de inicio de sesión."""
+    bajo = (texto or "").lower()
+    return bool(bajo) and any(parte in bajo for parte in TEXTOS_SESION_PAGINA)
 
 
 class Detector:
@@ -49,12 +70,17 @@ class Detector:
         self._cand = None
         self._cand_n = 0
 
-    def mirar(self, ventanas, familia, raiz, nucleos):
-        """Devuelve el estado (REVISANDO, SUBIENDO, ESPERA, SESION, APAGADO)."""
+    def mirar(self, ventanas, familia, raiz, nucleos, pagina=None):
+        """Devuelve el estado (REVISANDO, SUBIENDO, ESPERA, SESION, APAGADO).
+
+        `pagina` son los textos de la página leídos con la Accesibilidad de
+        Windows (o None si no se pudieron leer).
+        """
         ahora = time.time()
+        pide_sesion = pagina_pide_sesion(pagina)
         for v in ventanas or []:
             titulo = (v.get("titulo") or "").lower()
-            if any(parte in titulo for parte in TITULOS_SESION):
+            if pide_sesion or any(parte in titulo for parte in TITULOS_SESION):
                 self.olvidar()
                 self.estado = SESION
                 return self.estado

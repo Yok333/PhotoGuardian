@@ -40,6 +40,7 @@ To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can also 
 
 - Every 60 seconds it checks whether the Google Photos window exists.
 - It finds the window by title, or by the Chrome process started with the app's app-id.
+- It warns you when Google Photos asks to sign in. It looks at the window title and, with Windows Accessibility, at the page text (also while the window is hidden). For that it adds `--force-renderer-accessibility` to Chrome when it starts Google Photos.
 - If it is not running, it starts it with Chrome and hides the window: no taskbar button.
 - If it is already running, it does nothing.
 - If you open Google Photos yourself (from the shield menu or from its own shortcut), it leaves the window visible. It only hides the window it opens at startup.

@@ -17,12 +17,13 @@ import winreg
 from datetime import datetime
 from pathlib import Path
 
+import accesibilidad
 import actualizar
 import respaldo
 from idioma import t
 
 APP = "PhotoGuardian"
-VERSION = "1.7.1"
+VERSION = "1.8.0"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -489,6 +490,11 @@ def lanzar_pwa(ajustes):
     else:
         partes = str(extra).split()
     argumentos.extend(partes)
+    # Deja que Windows lea los textos de la página (Accesibilidad): así
+    # PhotoGuardian ve si Google Photos pide iniciar sesión aunque el título
+    # de la ventana no cambie.
+    if "--force-renderer-accessibility" not in partes:
+        argumentos.append("--force-renderer-accessibility")
     subprocess.Popen(
         argumentos, cwd=str(exe.parent),
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -595,6 +601,8 @@ class Guardian:
         self.version_enlace = None
         self.al_notificar = None
         self._detector = respaldo.Detector()
+        self._pagina_texto = ""
+        self._paso_pagina = 0
 
     def _avisar(self):
         if self.al_cambiar:
@@ -885,8 +893,23 @@ class Guardian:
                 nucleos = psutil.cpu_count(logical=True) or 1
             except ImportError:
                 nucleos = 1
-            estado = self._detector.mirar(ventanas, familia, raiz, nucleos)
+            # Cada 15 s se leen los textos de la página con la Accesibilidad de
+            # Windows: así se ve si Google Photos pide iniciar sesión aunque el
+            # título de la ventana no cambie.
+            if self._paso_pagina == 0:
+                try:
+                    self._pagina_texto = accesibilidad.texto_ventana(
+                        ventanas[0]["hwnd"]
+                    )
+                except Exception:
+                    self._pagina_texto = ""
+            self._paso_pagina = (self._paso_pagina + 1) % 3
+            pagina = self._pagina_texto or None
+            estado = self._detector.mirar(
+                ventanas, familia, raiz, nucleos, pagina
+            )
         else:
+            self._pagina_texto = ""
             self._detector.olvidar()
         if estado == respaldo.APAGADO and self.ultimo_error and not self.corriendo:
             estado = "error"

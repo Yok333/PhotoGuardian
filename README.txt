@@ -35,6 +35,10 @@ CÓMO FUNCIONA
 - Si abres Google Photos tú mismo (desde el menú del escudo o desde su
   propio acceso directo), deja la ventana visible. Solo esconde la
   ventana que ella misma abre al arrancar.
+- Si Google Photos pide iniciar sesión, lo avisa: lo mira en el título de
+  la ventana y, con la Accesibilidad de Windows, en los textos de la
+  página (también con la ventana escondida). Para eso añade la opción
+  --force-renderer-accessibility a Chrome cuando arranca Google Photos.
 
 
 MENÚ (clic derecho en el escudo)

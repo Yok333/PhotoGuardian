@@ -67,6 +67,7 @@ def main():
         "--add-data", "icono.ico;.", "--add-data", "README.txt;.",
         "--hidden-import", "crear_icono",
         "--hidden-import", "respaldo",
+        "--hidden-import", "accesibilidad",
         "--hidden-import", "actualizar",
         "--hidden-import", "ajustes_ventana",
         "--collect-all", "pystray",

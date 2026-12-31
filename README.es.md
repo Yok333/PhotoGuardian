@@ -40,6 +40,7 @@ Para quitarlo: Configuración de Windows > Aplicaciones > PhotoGuardian > Desins
 
 - Cada 60 segundos revisa si la ventana de Google Photos existe.
 - La reconoce por el título de la ventana o por el proceso de Chrome que se abrió con el app-id de la app.
+- Avisa si Google Photos pide iniciar sesión. Lo mira en el título de la ventana y, con la Accesibilidad de Windows, en los textos de la página (también con la ventana escondida). Para eso añade `--force-renderer-accessibility` a Chrome cuando arranca Google Photos.
 - Si no está corriendo, la arranca con Chrome y esconde su ventana: no aparece en la barra de tareas.
 - Si ya corre, no hace nada.
 - Si abres Google Photos tú mismo (desde el menú del escudo o desde su propio acceso directo), deja la ventana visible. Solo esconde la ventana que ella misma abre al arrancar.
