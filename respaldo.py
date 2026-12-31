@@ -24,6 +24,7 @@ RED_SUBIENDO = 2.0        # MB/s enviados por el equipo
 CPU_SUBIENDO = 3.0        # % del equipo
 MUESTRAS_CONFIRMA = 2     # 10 s seguidos de actividad para cambiar de estado
 MUESTRAS_QUIETAS = 4      # 20 s sin actividad para decir «en espera»
+MUESTRAS_SUBIENDO = 24    # 2 min de subida seguida para avisar desde «en espera»
 
 # Textos del título de la ventana que indican que hay que iniciar sesión.
 TITULOS_SESION = (
@@ -127,7 +128,14 @@ class Detector:
                 else:
                     self._cand = activo
                     self._cand_n = 1
-                if self._cand_n >= MUESTRAS_CONFIRMA:
+                # Desde «en espera» una subida debe durar 2 min (no 10 s):
+                # así un pico corto no manda avisos de «subiendo» y «al día».
+                necesarias = MUESTRAS_CONFIRMA
+                if activo == SUBIENDO and self.estado not in (
+                    REVISANDO, SUBIENDO,
+                ):
+                    necesarias = MUESTRAS_SUBIENDO
+                if self._cand_n >= necesarias:
                     self.estado = activo
                     self._cand = None
                     self._cand_n = 0

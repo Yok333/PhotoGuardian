@@ -23,7 +23,7 @@ import respaldo
 from idioma import t
 
 APP = "PhotoGuardian"
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -39,6 +39,11 @@ AJUSTES_POR_DEFECTO = {
     "argumentos_chrome": "--disable-gpu",
     "prioridad_baja": True,
     "prioridad_inactiva_escaneo": True,
+    "carpeta_respaldo": "E:\\Pictures",
+    "horas_sin_actividad": 24,
+    "avisos": True,
+    "avisos_revision": True,
+    "avisos_subida": True,
 }
 
 # --- API de Windows -------------------------------------------------------
@@ -176,6 +181,43 @@ def _mtime_ajustes():
     try:
         return ruta_ajustes().stat().st_mtime_ns
     except OSError:
+        return None
+
+
+def ruta_estado():
+    """Archivo con la última revisión, la última subida y la última actividad."""
+    return carpeta_datos() / "estado.json"
+
+
+def cargar_estado():
+    """Lee estado.json. Si no existe o está mal, devuelve {}."""
+    try:
+        datos = json.loads(ruta_estado().read_text(encoding="utf-8-sig"))
+        if isinstance(datos, dict):
+            return datos
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def guardar_estado(datos):
+    """Guarda estado.json; si no se puede, lo ignora."""
+    try:
+        ruta = ruta_estado()
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_text(
+            json.dumps(datos, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+
+def _fecha_iso(texto):
+    """Convierte una fecha ISO guardada en datetime, o None si no vale."""
+    try:
+        return datetime.fromisoformat(str(texto))
+    except (TypeError, ValueError):
         return None
 
 
@@ -599,10 +641,19 @@ class Guardian:
         self.estado_respaldo_val = respaldo.APAGADO
         self.version_nueva = None
         self.version_enlace = None
+        self.version_sumas = None
         self.al_notificar = None
         self._detector = respaldo.Detector()
         self._pagina_texto = ""
         self._paso_pagina = 0
+        self._inicio = datetime.now()
+        self._aviso_estancado = False
+        self._carpeta_ok = None
+        estado_guardado = cargar_estado()
+        self.ultima_revision = _fecha_iso(
+            estado_guardado.get("ultima_revision")
+        )
+        self.ultima_subida = _fecha_iso(estado_guardado.get("ultima_subida"))
 
     def _avisar(self):
         if self.al_cambiar:
@@ -828,12 +879,101 @@ class Guardian:
                     self._despertar.clear()
                     break
 
-    def _notificar(self, texto):
+    def _notificar(self, texto, categoria=None):
+        """Manda un aviso si los ajustes de avisos lo permiten.
+
+        categoria: None (siempre que los avisos estén activos), "revision"
+        (inicio y fin de la revisión de carpetas) o "subida".
+        """
+        if not bool(self.ajustes.get("avisos", True)):
+            return
+        if categoria == "revision" and not bool(
+            self.ajustes.get("avisos_revision", True)
+        ):
+            return
+        if categoria == "subida" and not bool(
+            self.ajustes.get("avisos_subida", True)
+        ):
+            return
         if self.al_notificar:
             try:
                 self.al_notificar(texto)
             except Exception:
                 pass
+
+    def _guardar_fechas(self):
+        guardar_estado({
+            "ultima_revision": (
+                self.ultima_revision.isoformat(timespec="seconds")
+                if self.ultima_revision else ""
+            ),
+            "ultima_subida": (
+                self.ultima_subida.isoformat(timespec="seconds")
+                if self.ultima_subida else ""
+            ),
+        })
+
+    def _texto_fecha(self, fecha):
+        if not fecha:
+            return t("nunca")
+        return f"{fecha:%d/%m %H:%M}"
+
+    def texto_ultima_revision(self):
+        with self._lock:
+            return t(
+                "menu_ultima_revision",
+                fecha=self._texto_fecha(self.ultima_revision),
+            )
+
+    def texto_ultima_subida(self):
+        with self._lock:
+            return t(
+                "menu_ultima_subida",
+                fecha=self._texto_fecha(self.ultima_subida),
+            )
+
+    def _comprobar_carpeta(self):
+        """Avisa si la carpeta del respaldo no existe (unidad ausente, etc.)."""
+        ruta = str(self.ajustes.get("carpeta_respaldo") or "").strip()
+        if not ruta:
+            self._carpeta_ok = None
+            return
+        existe = Path(ruta).is_dir()
+        if self._carpeta_ok is None:
+            self._carpeta_ok = existe
+            if not existe:
+                self.registro.escribir(t("log_carpeta_falta", ruta=ruta))
+                self._notificar(t("aviso_carpeta_falta", ruta=ruta))
+            return
+        if existe == self._carpeta_ok:
+            return
+        self._carpeta_ok = existe
+        if existe:
+            self.registro.escribir(t("log_carpeta_ok", ruta=ruta))
+            self._notificar(t("aviso_carpeta_ok", ruta=ruta))
+        else:
+            self.registro.escribir(t("log_carpeta_falta", ruta=ruta))
+            self._notificar(t("aviso_carpeta_falta", ruta=ruta))
+
+    def _comprobar_estancado(self):
+        """Avisa una vez si el respaldo no avanza en las horas configuradas."""
+        horas = _entero(self.ajustes.get("horas_sin_actividad"), 24, 0)
+        if horas <= 0 or self.pausado or not self.corriendo:
+            return
+        if self.estado_respaldo_val in (respaldo.REVISANDO, respaldo.SUBIENDO):
+            self._aviso_estancado = False
+            return
+        if self.estado_respaldo_val != respaldo.ESPERA:
+            return
+        fechas = [f for f in (self.ultima_revision, self.ultima_subida) if f]
+        referencia = max(fechas) if fechas else self._inicio
+        if (datetime.now() - referencia).total_seconds() < horas * 3600:
+            return
+        if self._aviso_estancado:
+            return
+        self._aviso_estancado = True
+        self.registro.escribir(t("log_estancado", horas=horas))
+        self._notificar(t("aviso_estancado", horas=horas))
 
     def _marcar_error_respaldo(self):
         self._aplicar_estado_respaldo("error")
@@ -853,28 +993,43 @@ class Guardian:
         self.estado_respaldo_val = nuevo
         aviso_clave = None
         log_clave = None
+        categoria = None
         if nuevo == respaldo.REVISANDO:
             aviso_clave, log_clave = "aviso_revisando", "log_respaldo_revisando"
+            categoria = "revision"
+            self._aviso_estancado = False
         elif nuevo == respaldo.SESION:
             aviso_clave, log_clave = "aviso_sesion", "log_respaldo_sesion"
         elif nuevo == "error":
             aviso_clave, log_clave = "aviso_error", "log_respaldo_error"
         elif nuevo == respaldo.SUBIENDO:
             log_clave = "log_respaldo_subiendo"
-            aviso_clave = (
-                "aviso_revision_a_subida" if viejo == respaldo.REVISANDO
-                else "aviso_subiendo"
-            )
+            self._aviso_estancado = False
+            if viejo == respaldo.REVISANDO:
+                aviso_clave, categoria = "aviso_revision_a_subida", "revision"
+            else:
+                aviso_clave, categoria = "aviso_subiendo", "subida"
         elif nuevo == respaldo.ESPERA:
             log_clave = "log_respaldo_espera"
             if viejo == respaldo.REVISANDO:
-                aviso_clave = "aviso_revision_termina"
+                aviso_clave, categoria = "aviso_revision_termina", "revision"
             elif viejo == respaldo.SUBIENDO:
-                aviso_clave = "aviso_subida_termina"
+                aviso_clave, categoria = "aviso_subida_termina", "subida"
+        # Fechas de la última revisión y de la última subida terminadas.
+        guardar = False
+        ahora = datetime.now().replace(microsecond=0)
+        if viejo == respaldo.REVISANDO and nuevo != respaldo.REVISANDO:
+            self.ultima_revision = ahora
+            guardar = True
+        if viejo == respaldo.SUBIENDO and nuevo != respaldo.SUBIENDO:
+            self.ultima_subida = ahora
+            guardar = True
+        if guardar:
+            self._guardar_fechas()
         if log_clave:
             self.registro.escribir(t(log_clave))
         if aviso_clave:
-            self._notificar(t(aviso_clave))
+            self._notificar(t(aviso_clave), categoria)
         self._avisar()
 
     def _paso_rapido(self):
@@ -882,6 +1037,8 @@ class Guardian:
         ventanas = list(self._prioridad_ventanas)
         pids = dict(self._prioridad_pids)
         estado = respaldo.APAGADO
+        if self._paso_pagina == 0:
+            self._comprobar_carpeta()
         if ventanas:
             familia = familia_chrome(ventanas, pids)
             raices = {int(pid) for pid in pids} or {
@@ -914,6 +1071,7 @@ class Guardian:
         if estado == respaldo.APAGADO and self.ultimo_error and not self.corriendo:
             estado = "error"
         self._aplicar_estado_respaldo(estado)
+        self._comprobar_estancado()
         if ventanas:
             self._aplicar_prioridad(ventanas, pids)
 
@@ -936,9 +1094,11 @@ class Guardian:
         self._parar.wait(15)
         while not self._parar.is_set():
             try:
-                version, enlace = actualizar.hay_nueva(VERSION)
+                version, enlace, sumas = actualizar.hay_nueva(VERSION)
             except Exception:
-                version, enlace = None, None
+                version, enlace, sumas = None, None, None
+            if version:
+                self.version_sumas = sumas
             if version and version != self.version_nueva:
                 self.version_nueva = version
                 self.version_enlace = enlace
@@ -979,9 +1139,18 @@ class Guardian:
         else:
             problemas += 1
             lineas.append(t("diag_ventana_falta"))
+        ruta_respaldo = str(self.ajustes.get("carpeta_respaldo") or "").strip()
+        if ruta_respaldo:
+            if Path(ruta_respaldo).is_dir():
+                lineas.append(t("diag_carpeta_ok", ruta=ruta_respaldo))
+            else:
+                problemas += 1
+                lineas.append(t("diag_carpeta_falta", ruta=ruta_respaldo))
         lineas.append(self.texto_estado())
         lineas.append(self.texto_prioridad())
         lineas.append(self.texto_respaldo())
+        lineas.append(self.texto_ultima_revision())
+        lineas.append(self.texto_ultima_subida())
         if self.ultimo_error:
             lineas.append(t("diag_ultimo_error", error=self.ultimo_error))
         lineas.append(t("diag_log", ruta=ruta_registro()))
@@ -1134,12 +1303,16 @@ def ejecutar():
         def trabajo():
             version = guardian.version_nueva
             enlace = guardian.version_enlace
+            enlace_sumas = None
             try:
-                nueva, enlace_nuevo = actualizar.hay_nueva(VERSION)
+                nueva, enlace_nuevo, sumas_nuevo = actualizar.hay_nueva(VERSION)
             except Exception:
-                nueva, enlace_nuevo = None, None
+                nueva, enlace_nuevo, sumas_nuevo = None, None, None
             if nueva:
                 version, enlace = nueva, enlace_nuevo or enlace
+                enlace_sumas = sumas_nuevo
+            else:
+                enlace_sumas = guardian.version_sumas
             if not version:
                 aviso(APP, t("act_ultima", version=VERSION))
                 return True
@@ -1156,6 +1329,23 @@ def ejecutar():
                 registro.escribir(t("log_error_actualizar", error=repr(error)))
                 aviso(APP, t("act_error_descarga", error=error))
                 return True
+            if enlace_sumas:
+                bien, detalle = actualizar.verificar_descarga(
+                    destino, enlace_sumas
+                )
+                if not bien:
+                    registro.escribir(
+                        t("log_actualizar_suma_mala", error=detalle)
+                    )
+                    aviso(APP, t("act_suma_mala", error=detalle))
+                    try:
+                        Path(destino).unlink()
+                    except OSError:
+                        pass
+                    return True
+                registro.escribir(t("log_actualizar_suma_ok", suma=detalle))
+            else:
+                registro.escribir(t("log_actualizar_sin_suma"))
             notificar(icono, t("act_instalando"))
             actualizar.instalar_y_reabrir(actualizar.exe_instalado(), destino)
             guardian.detener()
@@ -1186,6 +1376,12 @@ def ejecutar():
         pystray.MenuItem(
             lambda _item: guardian.texto_respaldo(), None, enabled=False
         ),
+        pystray.MenuItem(
+            lambda _item: guardian.texto_ultima_revision(), None, enabled=False
+        ),
+        pystray.MenuItem(
+            lambda _item: guardian.texto_ultima_subida(), None, enabled=False
+        ),
         pystray.MenuItem(t("menu_probar"), accion_probar),
         pystray.MenuItem(t("menu_actualizar"), accion_actualizar),
         pystray.MenuItem(t("menu_registro"), accion_registro),
@@ -1211,6 +1407,14 @@ def ejecutar():
     def refrescar():
         try:
             icono.update_menu()
+        except Exception:
+            pass
+        try:
+            icono.title = (
+                f"{APP} — {guardian.texto_respaldo()}\n"
+                + guardian.texto_ultima_revision() + " · "
+                + guardian.texto_ultima_subida()
+            )[:120]
         except Exception:
             pass
         try:

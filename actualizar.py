@@ -1,5 +1,6 @@
 """Comprueba e instala versiones nuevas de PhotoGuardian desde GitHub Releases."""
 
+import hashlib
 import json
 import os
 import subprocess
@@ -10,6 +11,7 @@ from pathlib import Path
 
 API = "https://api.github.com/repos/Yok333/PhotoGuardian/releases/latest"
 ASSET = "PhotoGuardian-Setup.exe"
+SUMAS = "SUMAS.txt"
 CABECERAS = {
     "User-Agent": "PhotoGuardian",
     "Accept": "application/vnd.github+json",
@@ -28,33 +30,49 @@ def _tupla(texto):
     return tuple(numeros)
 
 
-def ultima_version(url=API, tiempo=8):
-    """Devuelve (version, url_del_instalador) de la última release, o (None, None)."""
+def _enlace_asset(datos, nombre):
+    for activo in datos.get("assets") or []:
+        if activo.get("name") == nombre:
+            return activo.get("browser_download_url")
+    return None
+
+
+def ultima_info(url=API, tiempo=8):
+    """Datos de la última release: version, instalador y SUMAS.txt."""
     try:
         peticion = urllib.request.Request(url, headers=CABECERAS)
         with urllib.request.urlopen(peticion, timeout=tiempo) as respuesta:
             datos = json.loads(respuesta.read().decode("utf-8"))
     except Exception:
-        return None, None
+        return {}
     etiqueta = str(datos.get("tag_name") or "").strip()
     if not etiqueta:
+        return {}
+    return {
+        "version": etiqueta.lstrip("vV"),
+        "instalador": _enlace_asset(datos, ASSET),
+        "sumas": _enlace_asset(datos, SUMAS),
+    }
+
+
+def ultima_version(url=API, tiempo=8):
+    """Devuelve (version, url_del_instalador) de la última release, o (None, None)."""
+    info = ultima_info(url, tiempo)
+    version = info.get("version")
+    if not version:
         return None, None
-    enlace = None
-    for activo in datos.get("assets") or []:
-        if activo.get("name") == ASSET:
-            enlace = activo.get("browser_download_url")
-            break
-    return etiqueta.lstrip("vV"), enlace
+    return version, info.get("instalador")
 
 
 def hay_nueva(actual, url=API):
-    """Devuelve (version_nueva, url_del_instalador) si hay una más nueva."""
-    version, enlace = ultima_version(url)
+    """Devuelve (version_nueva, url_instalador, url_sumas) si hay una más nueva."""
+    info = ultima_info(url)
+    version = info.get("version")
     if not version:
-        return None, None
+        return None, None, None
     if _tupla(version) > _tupla(actual):
-        return version, enlace
-    return None, None
+        return version, info.get("instalador"), info.get("sumas")
+    return None, None, None
 
 
 def descargar(enlace, destino=None, progreso=None):
@@ -76,6 +94,58 @@ def descargar(enlace, destino=None, progreso=None):
             if progreso:
                 progreso(leido, total)
     return destino
+
+
+def descargar_texto(enlace, tiempo=15):
+    """Baja un archivo de texto pequeño (SUMAS.txt) y lo devuelve."""
+    peticion = urllib.request.Request(
+        enlace, headers={"User-Agent": "PhotoGuardian"}
+    )
+    with urllib.request.urlopen(peticion, timeout=tiempo) as respuesta:
+        return respuesta.read(65536).decode("utf-8", errors="replace")
+
+
+def sha256_archivo(ruta):
+    """SHA-256 en hexadecimal minúscula de un archivo."""
+    resumen = hashlib.sha256()
+    with open(ruta, "rb") as archivo:
+        for trozo in iter(lambda: archivo.read(1024 * 1024), b""):
+            resumen.update(trozo)
+    return resumen.hexdigest().lower()
+
+
+def suma_publicada(texto, nombre=ASSET):
+    """Saca de SUMAS.txt la suma SHA-256 de `nombre`, o None si no está."""
+    for linea in (texto or "").splitlines():
+        partes = linea.split()
+        if len(partes) < 2 or partes[1].lstrip("*") != nombre:
+            continue
+        valor = partes[0].strip().lower()
+        if len(valor) == 64 and all(c in "0123456789abcdef" for c in valor):
+            return valor
+    return None
+
+
+def verificar_descarga(ruta, enlace_sumas):
+    """Compara el SHA-256 del archivo con el de SUMAS.txt de la release.
+
+    Devuelve (bien, detalle). Si no se puede leer la suma publicada, bien es
+    False y detalle dice por qué.
+    """
+    try:
+        texto = descargar_texto(enlace_sumas)
+    except Exception as error:
+        return False, f"no se pudo leer SUMAS.txt ({error})"
+    publicado = suma_publicada(texto)
+    if not publicado:
+        return False, "SUMAS.txt no trae la suma del instalador"
+    real = sha256_archivo(ruta)
+    if real != publicado:
+        return False, (
+            f"la suma no coincide (publicada {publicado[:12]}…, "
+            f"descargada {real[:12]}…)"
+        )
+    return True, real
 
 
 def exe_instalado():

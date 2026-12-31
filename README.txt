@@ -39,6 +39,14 @@ CÓMO FUNCIONA
   la ventana y, con la Accesibilidad de Windows, en los textos de la
   página (también con la ventana escondida). Para eso añade la opción
   --force-renderer-accessibility a Chrome cuando arranca Google Photos.
+- Cada 15 s mira si existe la carpeta del respaldo (E:\Pictures por
+  defecto). Avisa si falta la unidad o cambió de letra, y cuando vuelve.
+- Guarda cuándo terminaron la última revisión y la última subida, y los
+  muestra en el menú y en el texto del icono.
+- Si no hay revisión ni subida en 24 h, con Google Photos abierto y sin
+  página de inicio de sesión, manda un aviso de que el respaldo no avanza.
+- Al bajar una actualización, comprueba su suma SHA-256 contra SUMAS.txt
+  de la release antes de instalar. Si no coincide, no instala y lo dice.
 
 
 MENÚ (clic derecho en el escudo)
@@ -56,6 +64,7 @@ MENÚ (clic derecho en el escudo)
   Photos están en prioridad baja o normal.
 - Respaldo: revisando carpetas, subiendo, en espera, falta iniciar sesión,
   no corre o error.
+- Última revisión / Última subida: dicen cuándo terminaron.
 - Probar ahora: revisa Chrome, app_id, perfil y ventana, y dice qué falla.
 - Buscar actualización…: busca una versión nueva en GitHub Releases y
   ofrece descargarla e instalarla.
@@ -80,7 +89,12 @@ cambios se aplican en la siguiente revisión, sin reiniciar.
   "espera_arranque_segundos": 20,
   "argumentos_chrome": "--disable-gpu",
   "prioridad_baja": true,
-  "prioridad_inactiva_escaneo": true
+  "prioridad_inactiva_escaneo": true,
+  "carpeta_respaldo": "E:\\Pictures",
+  "horas_sin_actividad": 24,
+  "avisos": true,
+  "avisos_revision": true,
+  "avisos_subida": true
 }
 
 - app_id: identificador de la app de Google Photos en Chrome (el del acceso
@@ -104,6 +118,15 @@ cambios se aplican en la siguiente revisión, sin reiniciar.
 - prioridad_inactiva_escaneo: si es true (por defecto), mientras Google
   Photos revisa las carpetas sus procesos pasan a prioridad inactiva (la
   más baja) y vuelven a bajo-normal al terminar.
+- carpeta_respaldo: carpeta del respaldo (por ejemplo E:\Pictures). Cada
+  15 s mira si existe; avisa si falta la unidad o cambia de letra, y avisa
+  cuando vuelve. Déjala vacía para no revisarla.
+- horas_sin_actividad: si Google Photos está abierto, sin página de inicio
+  de sesión, y no revisa ni sube en estas horas, avisa una vez. 0 lo
+  desactiva. Por defecto 24.
+- avisos: true (por defecto) manda notificaciones; false las apaga todas.
+- avisos_revision: avisos al empezar y terminar la revisión de carpetas.
+- avisos_subida: avisos al empezar y terminar la subida.
 - Para forzar el idioma: variable de entorno PHOTOGUARDIAN_IDIOMA=es o en.
 
 
@@ -155,6 +178,16 @@ HOW IT WORKS
 - If you open Google Photos yourself (from the shield menu or from its
   own shortcut), it leaves the window visible. It only hides the window
   it opens at startup.
+- Every 15 s it checks that the backup folder (E:\Pictures by default)
+  exists. It warns if the drive is missing or its letter changed, and
+  when the folder is back.
+- It keeps when the last folder check and the last upload ended, and shows
+  them in the menu and in the icon tooltip.
+- If there is no check or upload for 24 h, with Google Photos open and no
+  sign-in page, it sends one notice that the backup is not moving.
+- When it downloads an update, it checks its SHA-256 sum against SUMAS.txt
+  from the release before installing. If they do not match, it does not
+  install and tells you.
 
 MENU (right-click the shield)
 -----------------------------
@@ -171,6 +204,7 @@ MENU (right-click the shield)
   are at low priority or normal.
 - Backup: checking folders, uploading, idle, sign-in needed, not running,
   or error.
+- Last folder check / Last upload: when they ended.
 - Test now: checks Chrome, app_id, profile and window and says what is wrong.
 - Check for updates…: looks for a new version on GitHub Releases and
   offers to download and install it.
@@ -194,7 +228,12 @@ check, no restart needed.
   "espera_arranque_segundos": 20,
   "argumentos_chrome": "--disable-gpu",
   "prioridad_baja": true,
-  "prioridad_inactiva_escaneo": true
+  "prioridad_inactiva_escaneo": true,
+  "carpeta_respaldo": "E:\\Pictures",
+  "horas_sin_actividad": 24,
+  "avisos": true,
+  "avisos_revision": true,
+  "avisos_subida": true
 }
 
 - app_id: Google Photos app identifier in Chrome (from the shortcut's
@@ -217,6 +256,15 @@ check, no restart needed.
 - prioridad_inactiva_escaneo: when true (default), while Google Photos is
   checking the folders its processes go down to Idle priority (the lowest)
   and return to below normal when the check ends.
+- carpeta_respaldo: backup folder (for example E:\Pictures). Every 15 s
+  it checks that it exists; it warns if the drive is missing or its letter
+  changed, and when it is back. Leave it empty to skip this check.
+- horas_sin_actividad: if Google Photos is open, not asking to sign in, and
+  it neither checks folders nor uploads for this many hours, it warns once.
+  0 turns it off. Default 24.
+- avisos: true (default) sends notifications; false turns all of them off.
+- avisos_revision: notifications when the folder check starts and ends.
+- avisos_subida: notifications when uploading starts and ends.
 - To force the language: environment variable PHOTOGUARDIAN_IDIOMA=en or es.
 
 LOG

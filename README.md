@@ -41,6 +41,10 @@ To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can also 
 - Every 60 seconds it checks whether the Google Photos window exists.
 - It finds the window by title, or by the Chrome process started with the app's app-id.
 - It warns you when Google Photos asks to sign in. It looks at the window title and, with Windows Accessibility, at the page text (also while the window is hidden). For that it adds `--force-renderer-accessibility` to Chrome when it starts Google Photos.
+- It checks every 15 s that the backup folder (`E:\Pictures` by default) exists. If the drive is missing or its letter changed, it warns you, and warns again when the folder is back.
+- It remembers when the last folder check and the last upload ended. The menu and the tooltip show those dates.
+- If Google Photos is open, not asking to sign in, and neither checks folders nor uploads for 24 h, it sends one notice that the backup is not moving.
+- When it downloads an update, it compares its SHA-256 sum with `SUMAS.txt` from the release before installing. If they do not match, it does not install and tells you.
 - If it is not running, it starts it with Chrome and hides the window: no taskbar button.
 - If it is already running, it does nothing.
 - If you open Google Photos yourself (from the shield menu or from its own shortcut), it leaves the window visible. It only hides the window it opens at startup.
@@ -57,6 +61,7 @@ To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can also 
 | Status | Shows whether Google Photos is running and since when its window has been open. |
 | Google Photos priority | Shows whether the Google Photos Chrome processes are at low priority or normal. |
 | Backup | Shows what Google Photos is doing: checking folders, uploading, idle, sign-in needed, not running, or error. |
+| Last folder check / Last upload | Show when the last check of folders and the last upload ended. |
 | Test now | Checks Chrome, app_id, profile and window, and says in plain words what is wrong. |
 | Check for updates… | Looks for a new version on GitHub Releases and offers to download and install it. |
 | Open log | Opens the log file. |
@@ -66,7 +71,7 @@ Double-clicking the shield also opens Google Photos.
 
 The shield also shows a dot: green while it checks folders or uploads, red if sign-in is needed or Google Photos could not be opened, grey while monitoring is paused.
 
-PhotoGuardian also sends a notification when the folder check starts and ends, when the upload starts and ends, when Google Photos asks to sign in again, when it cannot be opened, and when a new version is available (it checks GitHub once a day).
+PhotoGuardian also sends a notification when the folder check starts and ends, when the upload starts and ends, when Google Photos asks to sign in again, when the backup folder is missing, when the backup is not moving, when it cannot be opened, and when a new version is available (it checks GitHub once a day). In Settings you can turn notifications off, or turn off only the folder check or upload ones.
 
 ## Settings
 
@@ -84,7 +89,12 @@ It is created the first time. You can change it in the **Settings…** window of
   "espera_arranque_segundos": 20,
   "argumentos_chrome": "--disable-gpu",
   "prioridad_baja": true,
-  "prioridad_inactiva_escaneo": true
+  "prioridad_inactiva_escaneo": true,
+  "carpeta_respaldo": "E:\\Pictures",
+  "horas_sin_actividad": 24,
+  "avisos": true,
+  "avisos_revision": true,
+  "avisos_subida": true
 }
 ```
 
@@ -97,6 +107,12 @@ It is created the first time. You can change it in the **Settings…** window of
 - `argumentos_chrome`: extra flags for Chrome when it opens Google Photos. By default `--disable-gpu`, so the hidden app does not use the graphics card. Empty it if you want hardware acceleration back (it takes effect the next time Google Photos starts).
 - `prioridad_baja`: when `true` (default), PhotoGuardian lowers the priority of the Google Photos Chrome processes, so the PC stays responsive while the backup scans the folders. When you open Google Photos from the shield menu, its processes go back to normal priority while the window is visible, and return to low priority when it is hidden. Set it to `false` to keep normal priority always.
 - `prioridad_inactiva_escaneo`: when `true` (default), while Google Photos is checking the folders its processes go down to «Idle» priority (the lowest), so the PC stays agile during the check. Back to below normal when the check ends.
+- `carpeta_respaldo`: the backup folder (for example `E:\Pictures`). Every 15 s it checks that it exists. It warns if the drive is missing or its letter changed, and warns again when the folder is back. Leave it empty to skip this check.
+- `horas_sin_actividad`: if Google Photos is open, not asking to sign in, and it neither checks folders nor uploads for this many hours, PhotoGuardian sends one notice. `0` turns it off. Default: 24.
+- `avisos`: `true` (default) sends notifications. `false` turns all of them off (events still go to the log).
+- `avisos_revision`: notifications when the folder check starts and ends.
+- `avisos_subida`: notifications when uploading starts and ends.
+- `estado.json` (in the same folder) keeps the dates of the last folder check and the last upload.
 
 ## Log
 

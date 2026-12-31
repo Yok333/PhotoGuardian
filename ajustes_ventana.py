@@ -18,11 +18,19 @@ CAMPOS = (
     ("argumentos_chrome", "ajuste_argumentos", "ajuste_argumentos_ayuda"),
     ("intervalo_segundos", "ajuste_intervalo", "ajuste_intervalo_ayuda"),
     ("espera_arranque_segundos", "ajuste_espera", "ajuste_espera_ayuda"),
+    ("carpeta_respaldo", "ajuste_carpeta", "ajuste_carpeta_ayuda"),
+    ("horas_sin_actividad", "ajuste_horas", "ajuste_horas_ayuda"),
 )
-MINIMOS = {"intervalo_segundos": 5, "espera_arranque_segundos": 3}
+MINIMOS = {
+    "intervalo_segundos": 5, "espera_arranque_segundos": 3,
+    "horas_sin_actividad": 0,
+}
 INTERRUPTORES = (
     ("prioridad_baja", "ajuste_prioridad"),
     ("prioridad_inactiva_escaneo", "ajuste_inactiva"),
+    ("avisos", "ajuste_avisos"),
+    ("avisos_revision", "ajuste_avisos_revision"),
+    ("avisos_subida", "ajuste_avisos_subida"),
 )
 
 

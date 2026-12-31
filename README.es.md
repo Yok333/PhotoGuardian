@@ -41,6 +41,10 @@ Para quitarlo: Configuración de Windows > Aplicaciones > PhotoGuardian > Desins
 - Cada 60 segundos revisa si la ventana de Google Photos existe.
 - La reconoce por el título de la ventana o por el proceso de Chrome que se abrió con el app-id de la app.
 - Avisa si Google Photos pide iniciar sesión. Lo mira en el título de la ventana y, con la Accesibilidad de Windows, en los textos de la página (también con la ventana escondida). Para eso añade `--force-renderer-accessibility` a Chrome cuando arranca Google Photos.
+- Cada 15 s mira si existe la carpeta del respaldo (`E:\Pictures` por defecto). Si falta la unidad o cambió de letra, avisa; y avisa cuando la carpeta vuelve.
+- Recuerda cuándo terminaron la última revisión de carpetas y la última subida. El menú y el texto del icono muestran esas fechas.
+- Si Google Photos está abierto, sin página de inicio de sesión, y no revisa ni sube en 24 h, manda un aviso de que el respaldo no avanza.
+- Al bajar una actualización, compara su suma SHA-256 con `SUMAS.txt` de la release antes de instalar. Si no coinciden, no instala y lo dice.
 - Si no está corriendo, la arranca con Chrome y esconde su ventana: no aparece en la barra de tareas.
 - Si ya corre, no hace nada.
 - Si abres Google Photos tú mismo (desde el menú del escudo o desde su propio acceso directo), deja la ventana visible. Solo esconde la ventana que ella misma abre al arrancar.
@@ -57,6 +61,7 @@ Para quitarlo: Configuración de Windows > Aplicaciones > PhotoGuardian > Desins
 | Estado | Dice si Google Photos está corriendo y desde cuándo está abierta su ventana. |
 | Prioridad de Google Photos | Dice si los procesos de Chrome de Google Photos están en prioridad baja o normal. |
 | Respaldo | Dice qué está haciendo Google Photos: revisando carpetas, subiendo, en espera, falta iniciar sesión, no corre o error. |
+| Última revisión / Última subida | Dicen cuándo terminaron la última revisión de carpetas y la última subida. |
 | Probar ahora | Revisa Chrome, app_id, perfil y ventana, y dice en palabras simples qué falla. |
 | Buscar actualización… | Busca una versión nueva en GitHub Releases y ofrece descargarla e instalarla. |
 | Abrir registro | Abre el archivo de registro. |
@@ -66,7 +71,7 @@ Con doble clic en el escudo también se abre Google Photos.
 
 El escudo además muestra un punto: verde mientras revisa carpetas o sube, rojo si falta iniciar sesión o no pudo abrir Google Photos, gris mientras la vigilancia está pausada.
 
-PhotoGuardian también manda un aviso cuando empieza y termina la revisión de carpetas, cuando empieza y termina la subida, cuando Google Photos pide iniciar sesión otra vez, cuando no se pudo abrir y cuando hay una versión nueva (revisa GitHub una vez al día).
+PhotoGuardian también manda un aviso cuando empieza y termina la revisión de carpetas, cuando empieza y termina la subida, cuando Google Photos pide iniciar sesión otra vez, cuando falta la carpeta del respaldo, cuando el respaldo no avanza, cuando no se pudo abrir y cuando hay una versión nueva (revisa GitHub una vez al día). En Ajustes puedes apagar los avisos, o solo los de la revisión de carpetas o los de la subida.
 
 ## Ajustes
 
@@ -84,7 +89,12 @@ Se crea solo la primera vez. Puedes cambiarlo en la ventana **Ajustes…** del m
   "espera_arranque_segundos": 20,
   "argumentos_chrome": "--disable-gpu",
   "prioridad_baja": true,
-  "prioridad_inactiva_escaneo": true
+  "prioridad_inactiva_escaneo": true,
+  "carpeta_respaldo": "E:\\Pictures",
+  "horas_sin_actividad": 24,
+  "avisos": true,
+  "avisos_revision": true,
+  "avisos_subida": true
 }
 ```
 
@@ -97,6 +107,12 @@ Se crea solo la primera vez. Puedes cambiarlo en la ventana **Ajustes…** del m
 - `argumentos_chrome`: opciones extra para Chrome al abrir Google Photos. Por defecto `--disable-gpu`, para que la app escondida no use la tarjeta gráfica. Déjalo vacío si quieres la aceleración por hardware de vuelta (se aplica la próxima vez que arranque Google Photos).
 - `prioridad_baja`: si es `true` (por defecto), PhotoGuardian baja la prioridad de los procesos de Chrome de Google Photos, para que la PC siga ágil mientras el respaldo revisa las carpetas. Cuando abres Google Photos desde el menú del escudo, sus procesos pasan a prioridad normal mientras la ventana está visible, y vuelven a prioridad baja cuando se esconde. Ponlo en `false` si quieres la prioridad normal siempre.
 - `prioridad_inactiva_escaneo`: si es `true` (por defecto), mientras Google Photos revisa las carpetas sus procesos pasan a prioridad «inactiva» (la más baja), para que la PC siga ágil durante la revisión. Al terminar vuelven a «por debajo de lo normal».
+- `carpeta_respaldo`: la carpeta del respaldo (por ejemplo `E:\Pictures`). Cada 15 s mira si existe. Avisa si falta la unidad o cambia de letra, y avisa cuando la carpeta vuelve. Déjala vacía para no revisarla.
+- `horas_sin_actividad`: si Google Photos está abierto, sin página de inicio de sesión, y no revisa ni sube en estas horas, PhotoGuardian manda un aviso una vez. `0` lo desactiva. Por defecto: 24.
+- `avisos`: `true` (por defecto) manda notificaciones. `false` las apaga todas (los sucesos siguen en el registro).
+- `avisos_revision`: avisos al empezar y terminar la revisión de carpetas.
+- `avisos_subida`: avisos al empezar y terminar la subida.
+- `estado.json` (en la misma carpeta) guarda las fechas de la última revisión y de la última subida.
 
 ## Registro
 
