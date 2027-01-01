@@ -25,7 +25,7 @@ from idioma import t
 
 APP = "PhotoGuardian"
 URL_PHOTOS = "https://photos.google.com/"
-VERSION = "1.11.5"
+VERSION = "1.11.6"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -567,11 +567,12 @@ def lanzar_pwa(ajustes):
 
 
 def quitar_inicio_pwa(app_id):
-    """Desactiva el acceso de Google Photos en la carpeta Inicio de Windows.
+    """Saca de la carpeta Inicio de Windows el acceso de Google Photos.
 
-    Chrome puede crear ahí un acceso que abre Google Photos visible al
-    iniciar Windows. PhotoGuardian ya lo abre oculto, así que sobra: el
-    acceso se renombra a .desactivado. Devuelve las rutas quitadas.
+    Lo guarda en la carpeta de datos de PhotoGuardian. Si se queda en
+    Inicio, Windows intenta abrirlo y, si no tiene nombre .lnk, muestra el
+    diálogo "Elige una aplicación". Saca también restos .desactivado.
+    Devuelve las rutas quitadas.
     """
     app_id = str(app_id or "").strip()
     if not app_id:
@@ -582,21 +583,27 @@ def quitar_inicio_pwa(app_id):
     if not carpeta.is_dir():
         return []
     marcas = (app_id.encode("ascii", "ignore"), app_id.encode("utf-16le"))
+    guardar = carpeta_datos() / "inicio-desactivado"
+    candidatos = [
+        *carpeta.glob("*.lnk"),
+        *carpeta.glob("*.lnk.desactivado*"),
+    ]
     quitados = []
-    for acceso in carpeta.glob("*.lnk"):
+    for acceso in candidatos:
         try:
             datos = acceso.read_bytes()
         except OSError:
             continue
-        if not any(marca in datos for marca in marcas if marca):
+        if not any(marca in datos for marca in marcas):
             continue
-        destino = acceso.with_name(acceso.name + ".desactivado")
-        numero = 1
-        while destino.exists():
-            destino = acceso.with_name(f"{acceso.name}.desactivado{numero}")
-            numero += 1
         try:
-            acceso.rename(destino)
+            guardar.mkdir(parents=True, exist_ok=True)
+            destino = guardar / acceso.name
+            numero = 1
+            while destino.exists():
+                destino = guardar / f"{acceso.name}.{numero}"
+                numero += 1
+            shutil.move(str(acceso), str(destino))
             quitados.append(acceso)
         except OSError:
             continue

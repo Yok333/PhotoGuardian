@@ -50,7 +50,7 @@ Para quitarlo: Configuración de Windows > Aplicaciones > PhotoGuardian > Desins
 - Con Google Photos oculto y en espera, lo reinicia una vez al día y una vez si el respaldo lleva horas parado. Así libera memoria y aplica las opciones de Chrome. Al actualizar PhotoGuardian no se reinicia: el respaldo sigue sin cortes.
 - «Probar ahora» muestra si funciona la lectura de página y un trozo de lo que lee. «Probar la actualización» descarga y comprueba la actualización, pero no la instala. «Historial» muestra los sucesos del respaldo de los últimos 7 días.
 - Si no está corriendo, la arranca con Chrome oculta: no aparece en la barra de tareas ni se ve al arrancar el PC (la esconde cada 10 ms desde que existe y durante 2 s más). Si sale otra ventana de Google Photos, la esconde en 0,25 s.
-- Si Chrome dejó un acceso de Google Photos en la carpeta Inicio de Windows (abre una ventana visible al iniciar Windows), PhotoGuardian lo renombra a `.desactivado`: Google Photos solo lo abre PhotoGuardian, oculto.
+- Si Chrome dejó un acceso de Google Photos en la carpeta Inicio de Windows (abre una ventana visible al iniciar Windows), PhotoGuardian lo saca de Inicio y lo guarda en su propia carpeta. Un archivo renombrado que queda en Inicio hace que Windows muestre el diálogo «Elige una aplicación». Google Photos solo lo abre PhotoGuardian, oculto.
 - Si ya corre, no hace nada.
 - «Abrir Google Photos» del menú abre una ventana aparte para ver fotos; si la cierras con la X, la ventana oculta del respaldo sigue. Cualquier otra ventana de Google Photos que aparezca visible (por ejemplo, al abrir su acceso directo) se esconde: Google Photos queda oculto igual que el respaldo. Solo la ventana abierta con «Abrir Google Photos» queda visible.
 
