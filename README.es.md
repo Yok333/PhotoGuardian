@@ -47,7 +47,7 @@ Para quitarlo: Configuración de Windows > Aplicaciones > PhotoGuardian > Desins
 - Al bajar una actualización, compara su suma SHA-256 con `SUMAS.txt` de la release antes de instalar. Si no coinciden, no instala y lo dice.
 - Lee los textos de la página (Accesibilidad de Windows) para ver si Google Photos tiene el respaldo desactivado o en pausa, y lo avisa. Los textos de inicio de sesión cubren más idiomas: español, inglés, portugués, francés, alemán, italiano, neerlandés, polaco y ruso.
 - Avisa si queda poco espacio libre en la unidad del respaldo (por defecto menos de 2 GB o del 5 %) y cuando vuelve el espacio.
-- Con Google Photos oculto y en espera, lo reinicia una vez al día, después de actualizar PhotoGuardian y una vez si el respaldo lleva horas parado. Así libera memoria y aplica las opciones de Chrome.
+- Con Google Photos oculto y en espera, lo reinicia una vez al día y una vez si el respaldo lleva horas parado. Así libera memoria y aplica las opciones de Chrome. Al actualizar PhotoGuardian no se reinicia: el respaldo sigue sin cortes.
 - «Probar ahora» muestra si funciona la lectura de página y un trozo de lo que lee. «Probar la actualización» descarga y comprueba la actualización, pero no la instala. «Historial» muestra los sucesos del respaldo de los últimos 7 días.
 - Si no está corriendo, la arranca con Chrome y esconde su ventana: no aparece en la barra de tareas.
 - Si ya corre, no hace nada.
@@ -122,7 +122,7 @@ Se crea solo la primera vez. Puedes cambiarlo en la ventana **Ajustes…** del m
 - `avisos_revision`: avisos al empezar y terminar la revisión de carpetas.
 - `avisos_subida`: avisos al empezar y terminar la subida.
 - `estado.json` (en la misma carpeta) guarda las fechas de la última revisión, de la última subida, del último reinicio seguro y la versión de PhotoGuardian.
-- `reinicio_seguro`: `true` (por defecto) deja que PhotoGuardian cierre y vuelva a abrir Google Photos cuando su ventana está oculta y el respaldo en espera: una vez al día, después de actualizar PhotoGuardian y una vez antes de avisar de que el respaldo no avanza. Nunca si la ventana está visible, revisando carpetas o subiendo.
+- `reinicio_seguro`: `true` (por defecto) deja que PhotoGuardian cierre y vuelva a abrir Google Photos cuando su ventana está oculta y el respaldo en espera: una vez al día y una vez antes de avisar de que el respaldo no avanza. Al actualizar PhotoGuardian no se reinicia. Nunca si la ventana está visible, revisando carpetas o subiendo.
 - `reinicio_horas`: cada cuántas horas reinicia Google Photos en espera (por defecto 24, mínimo 1).
 - `espacio_minimo_gb`: avisa si en la unidad del respaldo quedan menos GB libres que esto o menos del 5 % del total (por defecto 2; `0` lo desactiva).
 

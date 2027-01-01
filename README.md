@@ -47,7 +47,7 @@ To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can also 
 - When it downloads an update, it compares its SHA-256 sum with `SUMAS.txt` from the release before installing. If they do not match, it does not install and tells you.
 - It reads the page text (Windows Accessibility) to detect when Google Photos has backup turned off or paused, and it warns you. The sign-in texts cover more languages: Spanish, English, Portuguese, French, German, Italian, Dutch, Polish and Russian.
 - It warns you when the backup drive has low free space (less than 2 GB or 5% by default) and when space is back.
-- While Google Photos is hidden and idle, it restarts it once a day, after updating PhotoGuardian, and once if the backup has not moved for hours. This frees memory and applies Chrome options.
+- While Google Photos is hidden and idle, it restarts it once a day and once if the backup has not moved for hours. This frees memory and applies Chrome options. Updating PhotoGuardian does not restart it: backup keeps running without cuts.
 - "Test now" shows whether the page reading works and a short sample of the text it reads. "Test the update" downloads and checks the update but does not install it. "History" shows the backup events of the last 7 days.
 - If it is not running, it starts it with Chrome and hides the window: no taskbar button.
 - If it is already running, it does nothing.
@@ -122,7 +122,7 @@ It is created the first time. You can change it in the **Settings…** window of
 - `avisos_revision`: notifications when the folder check starts and ends.
 - `avisos_subida`: notifications when uploading starts and ends.
 - `estado.json` (in the same folder) keeps the dates of the last folder check, the last upload, the last safe restart and the PhotoGuardian version.
-- `reinicio_seguro`: `true` (default) lets PhotoGuardian close and reopen Google Photos when its window is hidden and the backup is idle: once a day, after updating PhotoGuardian, and once before warning that the backup is not moving. Never when the window is visible, checking folders or uploading.
+- `reinicio_seguro`: `true` (default) lets PhotoGuardian close and reopen Google Photos when its window is hidden and the backup is idle: once a day, and once before warning that the backup is not moving. Updating PhotoGuardian does not restart it. Never when the window is visible, checking folders or uploading.
 - `reinicio_horas`: how often it restarts Google Photos while idle (default 24, minimum 1).
 - `espacio_minimo_gb`: warns when the backup drive has less free space than this or less than 5% of its total (default 2; `0` turns it off).
 

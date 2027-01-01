@@ -53,9 +53,9 @@ CÓMO FUNCIONA
   textos de inicio de sesión cubren más idiomas.
 - Avisa si queda poco espacio libre en la unidad del respaldo y cuando
   vuelve el espacio.
-- Con Google Photos oculto y en espera, lo reinicia una vez al día,
-  después de actualizar PhotoGuardian y una vez si el respaldo lleva
-  horas parado.
+- Con Google Photos oculto y en espera, lo reinicia una vez al día y una
+  vez si el respaldo lleva horas parado. Al actualizar PhotoGuardian no
+  se reinicia: el respaldo sigue sin cortes.
 - «Probar ahora» muestra si funciona la lectura de página. «Probar la
   actualización» descarga y comprueba la actualización, sin instalarla.
   «Historial» muestra los sucesos del respaldo de los últimos 7 días.
@@ -146,9 +146,9 @@ cambios se aplican en la siguiente revisión, sin reiniciar.
 - avisos_revision: avisos al empezar y terminar la revisión de carpetas.
 - avisos_subida: avisos al empezar y terminar la subida.
 - reinicio_seguro: si es true (por defecto), PhotoGuardian cierra y vuelve a
-  abrir Google Photos cuando está oculto y en espera: una vez al día,
-  después de actualizar PhotoGuardian y una vez si el respaldo lleva horas
-  parado. Nunca si la ventana está visible, revisando o subiendo.
+  abrir Google Photos cuando está oculto y en espera: una vez al día y
+  una vez si el respaldo lleva horas parado. Al actualizar PhotoGuardian
+  no se reinicia. Nunca si la ventana está visible, revisando o subiendo.
 - reinicio_horas: cada cuántas horas reinicia en espera (por defecto 24).
 - espacio_minimo_gb: avisa si quedan menos GB libres que esto o menos del
   5 % de la unidad del respaldo (por defecto 2; 0 lo desactiva).
@@ -219,8 +219,9 @@ HOW IT WORKS
   texts cover more languages.
 - It warns you when the backup drive has low free space and when space is
   back.
-- While Google Photos is hidden and idle, it restarts it once a day,
-  after updating PhotoGuardian and once if backup has not moved for hours.
+- While Google Photos is hidden and idle, it restarts it once a day and
+  once if backup has not moved for hours. Updating PhotoGuardian does not
+  restart it: backup keeps running without cuts.
 - "Test now" shows whether page reading works. "Test the update"
   downloads and checks the update without installing it. "History" shows
   the backup events of the last 7 days.
@@ -309,9 +310,9 @@ check, no restart needed.
 - avisos_revision: notifications when the folder check starts and ends.
 - avisos_subida: notifications when uploading starts and ends.
 - reinicio_seguro: when true (default), PhotoGuardian closes and reopens
-  Google Photos when it is hidden and idle: once a day, after updating
-  PhotoGuardian and once if backup has not moved for hours. Never when the
-  window is visible, checking folders or uploading.
+  Google Photos when it is hidden and idle: once a day and once if backup
+  has not moved for hours. Updating PhotoGuardian does not restart it.
+  Never when the window is visible, checking folders or uploading.
 - reinicio_horas: how often it restarts while idle (default 24).
 - espacio_minimo_gb: warns when less than this many GB or less than 5% of
   the backup drive is free (default 2; 0 turns it off).

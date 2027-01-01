@@ -25,7 +25,7 @@ from idioma import t
 
 APP = "PhotoGuardian"
 URL_PHOTOS = "https://photos.google.com/"
-VERSION = "1.11.0"
+VERSION = "1.11.1"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -718,17 +718,14 @@ class Guardian:
         self.ultimo_reinicio = _fecha_iso(
             estado_guardado.get("ultimo_reinicio")
         )
-        # Tras actualizar PhotoGuardian se reinicia Google Photos una vez,
-        # en cuanto esté oculto y en espera.
-        version_guardada = str(estado_guardado.get("version_photo") or "")
-        self._reinicio_pendiente = bool(
-            version_guardada and version_guardada != VERSION
-        )
+        # Actualizar PhotoGuardian no reinicia Google Photos: el respaldo
+        # sigue sin cortes. Solo se reinicia en espera (una vez al día o si
+        # el respaldo lleva horas parado).
         if self.ultimo_reinicio is None:
             self.ultimo_reinicio = datetime.now().replace(microsecond=0)
         if (
-            version_guardada != VERSION
-            or estado_guardado.get("ultimo_reinicio") != self.ultimo_reinicio.isoformat(timespec="seconds")
+            estado_guardado.get("ultimo_reinicio")
+            != self.ultimo_reinicio.isoformat(timespec="seconds")
         ):
             self._guardar_estado()
 
@@ -1052,8 +1049,8 @@ class Guardian:
             self.ultimo_reinicio.isoformat(timespec="seconds")
             if self.ultimo_reinicio else ""
         )
-        self.estado_guardado["version_photo"] = VERSION
         self.estado_guardado["hwnd_respaldo"] = self.hwnd_respaldo or ""
+        self.estado_guardado.pop("version_photo", None)  # clave antigua
         guardar_estado(self.estado_guardado)
 
     def _texto_fecha(self, fecha):
@@ -1175,7 +1172,6 @@ class Guardian:
                 time.sleep(0.5)
             else:
                 self.registro.escribir(t("log_reinicio_falla"))
-                self._reinicio_pendiente = False
                 return False
             self._detector.olvidar()
             self._pagina_texto = ""
@@ -1190,18 +1186,14 @@ class Guardian:
             if ok:
                 self.ultimo_reinicio = datetime.now().replace(microsecond=0)
                 self._reinicio_atasco_hecho = True
-                self._reinicio_pendiente = False
                 self._guardar_estado()
                 self.registro.escribir(t("log_reiniciado", motivo=motivo))
                 self._avisar()
             return ok
 
     def _comprobar_reinicio(self):
-        """Reinicia Google Photos en espera: tras actualizar o una vez al día."""
+        """Reinicia Google Photos en espera una vez al día."""
         if not self._puede_reiniciar():
-            return
-        if self._reinicio_pendiente:
-            self._reiniciar_pwa(t("motivo_version"))
             return
         horas = _entero(self.ajustes.get("reinicio_horas"), 24, 1)
         if not self.ultimo_reinicio:
