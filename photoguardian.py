@@ -25,7 +25,7 @@ from idioma import t
 
 APP = "PhotoGuardian"
 URL_PHOTOS = "https://photos.google.com/"
-VERSION = "1.11.3"
+VERSION = "1.11.4"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -553,11 +553,16 @@ def lanzar_pwa(ajustes):
     # de la ventana no cambie.
     if "--force-renderer-accessibility" not in partes:
         argumentos.append("--force-renderer-accessibility")
+    # Pide a Chrome que cree su primera ventana ya oculta.
+    arranque = subprocess.STARTUPINFO()
+    arranque.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    arranque.wShowWindow = 0  # SW_HIDE
     subprocess.Popen(
         argumentos, cwd=str(exe.parent),
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, close_fds=True,
         creationflags=0x00000008 | 0x00000200,  # DETACHED | NEW_GROUP
+        startupinfo=arranque,
     )
 
 
@@ -833,9 +838,100 @@ class Guardian:
             self._guardar_estado()
         return [elegida]
 
+    def _esconder_recien(self, ajustes, previas, pids_nuevos):
+        """Esconde ya las ventanas nuevas de Google Photos. Devuelve las vistas."""
+        titulos = _titulos_configurados(ajustes.get("titulo_ventana"))
+        nuevas = []
+        for v in ventanas_chrome():
+            if v["hwnd"] in previas or v["hwnd"] in self.visores:
+                continue
+            if v["pid"] not in pids_nuevos and not any(
+                t in v["titulo"].lower() for t in titulos
+            ):
+                continue
+            if v["visible"]:
+                esconder_ventana(v["hwnd"])
+            # La aparta fuera de la pantalla: si Chrome la vuelve a mostrar
+            # antes de que la escondamos, no se ve.
+            user32.SetWindowPos(
+                v["hwnd"], 0, -32000, -32000, 0, 0,
+                0x0001 | 0x0004 | 0x0010,  # NOSIZE | NOZORDER | NOACTIVATE
+            )
+            nuevas.append(v)
+        return nuevas
+
+    def _esperar_oculta(self, ajustes, segundos, previas, pids_previos=()):
+        """Espera la ventana nueva del respaldo y la esconde sin que se vea.
+
+        Mira cada 10 ms y la esconde en cuanto existe. Sigue escondiéndola
+        2 s más, porque Chrome puede volver a mostrarla al pintar.
+        """
+        app_id = str(ajustes.get("app_id") or "").strip()
+        pids_previos = set(pids_previos or ())
+        pids_nuevos = set()
+        ultimo_pid = 0.0
+        fin = time.time() + max(1, segundos)
+        nuevas = []
+        while True:
+            ahora = time.time()
+            if app_id and ahora - ultimo_pid >= 0.2:
+                ultimo_pid = ahora
+                pids_nuevos = set(pids_con_app_id(app_id)) - pids_previos
+            nuevas = self._esconder_recien(ajustes, previas, pids_nuevos)
+            if nuevas:
+                break
+            if ahora >= fin or self._parar.is_set():
+                return []
+            time.sleep(0.01)
+        fin2 = time.time() + 2.0
+        while time.time() < fin2:
+            for v in self._esconder_recien(ajustes, previas, pids_nuevos):
+                if all(x["hwnd"] != v["hwnd"] for x in nuevas):
+                    nuevas.append(v)
+            if app_id and time.time() - ultimo_pid >= 0.2:
+                ultimo_pid = time.time()
+                pids_nuevos = set(pids_con_app_id(app_id)) - pids_previos
+            time.sleep(0.01)
+        return self._esconder_recien(ajustes, previas, pids_nuevos) or nuevas
+
+    def _esconder_extras(self):
+        """Esconde ya una ventana visible de Google Photos que no sea de ver fotos."""
+        if self.pausado:
+            return
+        titulos = _titulos_configurados(self.ajustes.get("titulo_ventana"))
+        pids = set(self._prioridad_pids or ())
+        for v in ventanas_chrome():
+            if v["hwnd"] in self.visores:
+                continue
+            if v["pid"] not in pids and not any(
+                t in v["titulo"].lower() for t in titulos
+            ):
+                continue
+            if v["visible"] and esconder_ventana(v["hwnd"]):
+                self.registro.escribir(
+                    t("log_extra_escondida", pid=v["pid"])
+                )
+                self._avisar()
+
+    def bucle_extras(self):
+        """Cada 1 s: esconde ventanas extra de Google Photos en cuanto salen."""
+        while not self._parar.is_set():
+            if not self.pausado:
+                with self._lock:
+                    try:
+                        self._recargar_si_cambio()
+                        self._esconder_extras()
+                    except Exception as error:
+                        self.registro.escribir(
+                            t("log_error_vigilancia", error=repr(error))
+                        )
+            self._parar.wait(1)
+
     def _arrancar(self, ajustes, mostrar=False):
         """Lanza la PWA, espera su ventana y la esconde (o la muestra)."""
-        previas = {v["hwnd"] for v in buscar_ventanas(ajustes)[0]}
+        ventanas_previas, pids_previos = buscar_ventanas(ajustes)
+        previas = {v["hwnd"] for v in ventanas_previas}
+        pids_previos = set(pids_previos)
         try:
             lanzar_pwa(ajustes)
         except (OSError, ValueError) as error:
@@ -843,9 +939,14 @@ class Guardian:
             self.registro.escribir(t("log_no_arranca", error=error))
             self._marcar_error_respaldo()
             return False
-        ventanas = esperar_ventanas(
-            ajustes, self.espera(), self._parar, excluir=previas
-        )
+        if mostrar:
+            ventanas = esperar_ventanas(
+                ajustes, self.espera(), self._parar, excluir=previas
+            )
+        else:
+            ventanas = self._esperar_oculta(
+                ajustes, self.espera(), previas, pids_previos
+            )
         if not ventanas:
             self.ultimo_error = t("ventana_no_aparecio")
             self.registro.escribir(
@@ -1803,6 +1904,7 @@ def ejecutar():
         icono_listo.visible = True
         threading.Thread(target=guardian.bucle, daemon=True).start()
         threading.Thread(target=guardian.bucle_rapido, daemon=True).start()
+        threading.Thread(target=guardian.bucle_extras, daemon=True).start()
         threading.Thread(
             target=guardian.bucle_actualizaciones, daemon=True
         ).start()
