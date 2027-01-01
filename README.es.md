@@ -121,7 +121,7 @@ Se crea solo la primera vez. Puedes cambiarlo en la ventana **Ajustes…** del m
 - `avisos`: `true` (por defecto) manda notificaciones. `false` las apaga todas (los sucesos siguen en el registro).
 - `avisos_revision`: avisos al empezar y terminar la revisión de carpetas.
 - `avisos_subida`: avisos al empezar y terminar la subida.
-- `estado.json` (en la misma carpeta) guarda las fechas de la última revisión, de la última subida, del último reinicio seguro y la versión de PhotoGuardian.
+- `estado.json` (en la misma carpeta) guarda las fechas de la última revisión, de la última subida y del último reinicio seguro, la ventana del respaldo (`hwnd_respaldo`) y las ventanas de ver fotos abiertas (`hwnds_ver`). Así, al reiniciar PhotoGuardian, la ventana de ver fotos sigue visible y el respaldo no la toca.
 - `reinicio_seguro`: `true` (por defecto) deja que PhotoGuardian cierre y vuelva a abrir Google Photos cuando su ventana está oculta y el respaldo en espera: una vez al día y una vez antes de avisar de que el respaldo no avanza. Al actualizar PhotoGuardian no se reinicia. Nunca si la ventana está visible, revisando carpetas o subiendo.
 - `reinicio_horas`: cada cuántas horas reinicia Google Photos en espera (por defecto 24, mínimo 1).
 - `espacio_minimo_gb`: avisa si en la unidad del respaldo quedan menos GB libres que esto o menos del 5 % del total (por defecto 2; `0` lo desactiva).

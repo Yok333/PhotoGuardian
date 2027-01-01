@@ -25,7 +25,7 @@ from idioma import t
 
 APP = "PhotoGuardian"
 URL_PHOTOS = "https://photos.google.com/"
-VERSION = "1.11.2"
+VERSION = "1.11.3"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -712,8 +712,19 @@ class Guardian:
         except (TypeError, ValueError):
             self.hwnd_respaldo = None
         # Ventanas de ver fotos que abrió «Abrir Google Photos». Son las
-        # únicas que se dejan visibles; las demás se esconden.
+        # únicas que se dejan visibles; las demás se esconden. Se guardan
+        # en estado.json (hwnds_ver) para no esconderlas al reiniciar
+        # PhotoGuardian.
         self.visores = set()
+        guardadas = estado_guardado.get("hwnds_ver") or []
+        if isinstance(guardadas, (list, tuple)):
+            for valor in guardadas:
+                try:
+                    numero = int(valor)
+                except (TypeError, ValueError):
+                    continue
+                if numero > 0:
+                    self.visores.add(numero)
         self.ultima_revision = _fecha_iso(
             estado_guardado.get("ultima_revision")
         )
@@ -867,7 +878,10 @@ class Guardian:
             if self.pausado:
                 return
             todas, pids = buscar_ventanas(self.ajustes)
-            self.visores &= {v["hwnd"] for v in todas}
+            vivos = {v["hwnd"] for v in todas}
+            if not self.visores <= vivos:
+                self.visores &= vivos
+                self._guardar_estado()
             # Cualquier ventana de Google Photos que no sea la de ver fotos y
             # esté visible se esconde (acceso directo, inicio de Windows...).
             for v in todas:
@@ -938,6 +952,7 @@ class Guardian:
             for v in nuevas:
                 self.visores.add(v["hwnd"])
                 mostrar_ventana(v["hwnd"])
+            self._guardar_estado()
             self.registro.escribir(t("log_mostrada_ver"))
             return True
 
@@ -945,7 +960,10 @@ class Guardian:
         """Esconde la ventana del respaldo, si estaba visible."""
         with self._lock:
             todas, pids = buscar_ventanas(self.ajustes)
-            self.visores &= {v["hwnd"] for v in todas}
+            vivos = {v["hwnd"] for v in todas}
+            if not self.visores <= vivos:
+                self.visores &= vivos
+                self._guardar_estado()
             ventanas = self._elegir_respaldo(todas)
             self.mostrada_por_usuario = False
             for v in todas:
@@ -1052,6 +1070,7 @@ class Guardian:
             if self.ultimo_reinicio else ""
         )
         self.estado_guardado["hwnd_respaldo"] = self.hwnd_respaldo or ""
+        self.estado_guardado["hwnds_ver"] = sorted(self.visores)
         self.estado_guardado.pop("version_photo", None)  # clave antigua
         guardar_estado(self.estado_guardado)
 

@@ -121,7 +121,7 @@ It is created the first time. You can change it in the **Settings…** window of
 - `avisos`: `true` (default) sends notifications. `false` turns all of them off (events still go to the log).
 - `avisos_revision`: notifications when the folder check starts and ends.
 - `avisos_subida`: notifications when uploading starts and ends.
-- `estado.json` (in the same folder) keeps the dates of the last folder check, the last upload, the last safe restart and the PhotoGuardian version.
+- `estado.json` (in the same folder) keeps the dates of the last folder check, the last upload and the last safe restart, the backup window (`hwnd_respaldo`) and the open viewing windows (`hwnds_ver`). So, when PhotoGuardian restarts, the viewing window stays visible and the backup does not touch it.
 - `reinicio_seguro`: `true` (default) lets PhotoGuardian close and reopen Google Photos when its window is hidden and the backup is idle: once a day, and once before warning that the backup is not moving. Updating PhotoGuardian does not restart it. Never when the window is visible, checking folders or uploading.
 - `reinicio_horas`: how often it restarts Google Photos while idle (default 24, minimum 1).
 - `espacio_minimo_gb`: warns when the backup drive has less free space than this or less than 5% of its total (default 2; `0` turns it off).
