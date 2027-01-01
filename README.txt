@@ -33,9 +33,9 @@ CÓMO FUNCIONA
   aparece en la barra de tareas.
 - Si ya corre, no hace nada (nunca abre dos copias).
 - «Abrir Google Photos» abre una ventana aparte para ver fotos; si la
-  cierras con la X, el respaldo sigue. Si abres Google Photos tú mismo
-  desde su propio acceso directo, deja esa ventana visible. Solo esconde
-  la ventana que ella misma abre al arrancar.
+  cierras con la X, el respaldo sigue. Cualquier otra ventana de Google
+  Photos que aparezca visible (por ejemplo, al abrir su acceso directo) se
+  esconde. Solo la ventana abierta con «Abrir Google Photos» queda visible.
 - Si Google Photos pide iniciar sesión, lo avisa: lo mira en el título de
   la ventana y, con la Accesibilidad de Windows, en los textos de la
   página (también con la ventana escondida). Para eso añade la opción
@@ -201,9 +201,10 @@ HOW IT WORKS
   taskbar button.
 - If it is already running, it does nothing (never two copies).
 - "Open Google Photos" (shield menu) opens a separate viewing window; if
-  you close it with X, the backup window keeps running. If you open
-  Google Photos yourself from its own shortcut, that window is left
-  visible. Only the window opened at startup is hidden.
+  you close it with X, the backup window keeps running. Any other Google
+  Photos window that shows up visible (for example, when you open its own
+  shortcut) is hidden. Only the window opened with "Open Google Photos"
+  stays visible.
 - Every 15 s it checks that the backup folder (E:\Pictures by default)
   exists. It warns if the drive is missing or its letter changed, and
   when the folder is back.

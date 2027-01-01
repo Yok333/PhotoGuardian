@@ -25,7 +25,7 @@ from idioma import t
 
 APP = "PhotoGuardian"
 URL_PHOTOS = "https://photos.google.com/"
-VERSION = "1.11.1"
+VERSION = "1.11.2"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -711,6 +711,9 @@ class Guardian:
                 self.hwnd_respaldo = valor
         except (TypeError, ValueError):
             self.hwnd_respaldo = None
+        # Ventanas de ver fotos que abrió «Abrir Google Photos». Son las
+        # únicas que se dejan visibles; las demás se esconden.
+        self.visores = set()
         self.ultima_revision = _fecha_iso(
             estado_guardado.get("ultima_revision")
         )
@@ -799,30 +802,24 @@ class Guardian:
     def _elegir_respaldo(self, ventanas):
         """Devuelve la ventana que es el respaldo (la oculta de PhotoGuardian).
 
-        Las demás ventanas de Google Photos (la de ver fotos) no son el
-        respaldo y no se tocan.
+        Las ventanas de ver fotos (abiertas con «Abrir Google Photos») no son
+        el respaldo y no se tocan. Las demás ventanas de Google Photos se
+        esconden como una más del respaldo.
         """
-        if not ventanas:
+        candidatas = [v for v in ventanas if v["hwnd"] not in self.visores]
+        if not candidatas:
             return []
         if self.hwnd_respaldo is not None:
-            for v in ventanas:
+            for v in candidatas:
                 if v["hwnd"] == self.hwnd_respaldo:
                     return [v]
-            # La ventana conocida ya no está. Si hay otra oculta, es el respaldo.
-            ocultas = [v for v in ventanas if not v["visible"]]
-            if ocultas:
-                self.hwnd_respaldo = ocultas[0]["hwnd"]
-                self._guardar_estado()
-                return [ocultas[0]]
-            # Solo quedan visibles (la ventana de ver fotos): el respaldo
-            # no está corriendo.
-            self.hwnd_respaldo = None
+        # La ventana conocida ya no está (o no hay): si hay otra oculta, es
+        # el respaldo; si no, la primera que no sea de ver fotos.
+        ocultas = [v for v in candidatas if not v["visible"]]
+        elegida = ocultas[0] if ocultas else candidatas[0]
+        if elegida["hwnd"] != self.hwnd_respaldo:
+            self.hwnd_respaldo = elegida["hwnd"]
             self._guardar_estado()
-            return []
-        ocultas = [v for v in ventanas if not v["visible"]]
-        elegida = ocultas[0] if ocultas else ventanas[0]
-        self.hwnd_respaldo = elegida["hwnd"]
-        self._guardar_estado()
         return [elegida]
 
     def _arrancar(self, ajustes, mostrar=False):
@@ -869,18 +866,21 @@ class Guardian:
             self._recargar_si_cambio()
             if self.pausado:
                 return
-            ventanas, pids = buscar_ventanas(self.ajustes)
-            ventanas = self._elegir_respaldo(ventanas)
+            todas, pids = buscar_ventanas(self.ajustes)
+            self.visores &= {v["hwnd"] for v in todas}
+            # Cualquier ventana de Google Photos que no sea la de ver fotos y
+            # esté visible se esconde (acceso directo, inicio de Windows...).
+            for v in todas:
+                if v["hwnd"] in self.visores:
+                    continue
+                if v["visible"] and esconder_ventana(v["hwnd"]):
+                    self.registro.escribir(
+                        t("log_extra_escondida", pid=v["pid"])
+                    )
+                    self._avisar()
+            ventanas = self._elegir_respaldo(todas)
             if ventanas:
                 self._marcar_corriendo(ventanas)
-                if not self.mostrada_por_usuario and any(
-                    v["visible"] for v in ventanas
-                ):
-                    # La ventana la abrió el usuario por su cuenta (acceso
-                    # directo, menú de inicio...): no se esconde.
-                    self.mostrada_por_usuario = True
-                    self.registro.escribir(t("log_abierta_usuario"))
-                    self._avisar()
                 self._aplicar_prioridad(ventanas, pids)
                 return
             if self.corriendo:
@@ -911,9 +911,7 @@ class Guardian:
                 # El respaldo no corre: se arranca escondido, como siempre.
                 self._arrancar(self.ajustes, mostrar=False)
                 todas, pids = buscar_ventanas(self.ajustes)
-            visores = [
-                v for v in todas if v["hwnd"] != self.hwnd_respaldo
-            ]
+            visores = [v for v in todas if v["hwnd"] in self.visores]
             if visores:
                 # Ya hay una ventana de ver fotos: se pone delante.
                 for v in visores:
@@ -938,6 +936,7 @@ class Guardian:
                 return False
             self.ultimo_error = ""
             for v in nuevas:
+                self.visores.add(v["hwnd"])
                 mostrar_ventana(v["hwnd"])
             self.registro.escribir(t("log_mostrada_ver"))
             return True
@@ -945,10 +944,13 @@ class Guardian:
     def esconder(self):
         """Esconde la ventana del respaldo, si estaba visible."""
         with self._lock:
-            ventanas, pids = buscar_ventanas(self.ajustes)
-            ventanas = self._elegir_respaldo(ventanas)
+            todas, pids = buscar_ventanas(self.ajustes)
+            self.visores &= {v["hwnd"] for v in todas}
+            ventanas = self._elegir_respaldo(todas)
             self.mostrada_por_usuario = False
-            for v in ventanas:
+            for v in todas:
+                if v["hwnd"] in self.visores:
+                    continue
                 if esconder_ventana(v["hwnd"]):
                     self.registro.escribir(
                         t("log_escondida_menu", pid=v["pid"])
