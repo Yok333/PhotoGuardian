@@ -49,7 +49,8 @@ To remove it: Windows Settings > Apps > PhotoGuardian > Uninstall. You can also 
 - It warns you when the backup drive has low free space (less than 2 GB or 5% by default) and when space is back.
 - While Google Photos is hidden and idle, it restarts it once a day and once if the backup has not moved for hours. This frees memory and applies Chrome options. Updating PhotoGuardian does not restart it: backup keeps running without cuts.
 - "Test now" shows whether the page reading works and a short sample of the text it reads. "Test the update" downloads and checks the update but does not install it. "History" shows the backup events of the last 7 days.
-- If it is not running, it starts it with Chrome hidden: no taskbar button and it is not seen at PC startup (it hides the window every 10 ms from the moment it exists and for 2 s more). If another Google Photos window shows up, it hides it within 1 s.
+- If it is not running, it starts it with Chrome hidden: no taskbar button and it is not seen at PC startup (it hides the window every 10 ms from the moment it exists and for 2 s more). If another Google Photos window shows up, it hides it within 0.25 s.
+- If Chrome left a Google Photos shortcut in the Windows Startup folder (it opens a visible window at Windows login), PhotoGuardian renames it to `.desactivado`: only PhotoGuardian opens Google Photos, hidden.
 - If it is already running, it does nothing.
 - "Open Google Photos" in the shield menu opens a separate viewing window; closing it with X does not stop the hidden backup window. Any other Google Photos window that shows up visible (for example, when you open its own shortcut) is hidden: Google Photos stays hidden like the backup. Only the window opened with "Open Google Photos" stays visible.
 

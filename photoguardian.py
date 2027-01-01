@@ -25,7 +25,7 @@ from idioma import t
 
 APP = "PhotoGuardian"
 URL_PHOTOS = "https://photos.google.com/"
-VERSION = "1.11.4"
+VERSION = "1.11.5"
 MUTEX = "Local\\PhotoGuardian"
 RUN_CLAVE = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NOMBRE = APP
@@ -566,6 +566,43 @@ def lanzar_pwa(ajustes):
     )
 
 
+def quitar_inicio_pwa(app_id):
+    """Desactiva el acceso de Google Photos en la carpeta Inicio de Windows.
+
+    Chrome puede crear ahí un acceso que abre Google Photos visible al
+    iniciar Windows. PhotoGuardian ya lo abre oculto, así que sobra: el
+    acceso se renombra a .desactivado. Devuelve las rutas quitadas.
+    """
+    app_id = str(app_id or "").strip()
+    if not app_id:
+        return []
+    carpeta = Path(os.environ.get("APPDATA", "")) / (
+        r"Microsoft\Windows\Start Menu\Programs\Startup"
+    )
+    if not carpeta.is_dir():
+        return []
+    marcas = (app_id.encode("ascii", "ignore"), app_id.encode("utf-16le"))
+    quitados = []
+    for acceso in carpeta.glob("*.lnk"):
+        try:
+            datos = acceso.read_bytes()
+        except OSError:
+            continue
+        if not any(marca in datos for marca in marcas if marca):
+            continue
+        destino = acceso.with_name(acceso.name + ".desactivado")
+        numero = 1
+        while destino.exists():
+            destino = acceso.with_name(f"{acceso.name}.desactivado{numero}")
+            numero += 1
+        try:
+            acceso.rename(destino)
+            quitados.append(acceso)
+        except OSError:
+            continue
+    return quitados
+
+
 def lanzar_visor(ajustes):
     """Abre una ventana aparte de Google Photos para ver fotos.
 
@@ -914,7 +951,7 @@ class Guardian:
                 self._avisar()
 
     def bucle_extras(self):
-        """Cada 1 s: esconde ventanas extra de Google Photos en cuanto salen."""
+        """Cada 0,25 s: esconde ventanas extra de Google Photos en cuanto salen."""
         while not self._parar.is_set():
             if not self.pausado:
                 with self._lock:
@@ -925,7 +962,7 @@ class Guardian:
                         self.registro.escribir(
                             t("log_error_vigilancia", error=repr(error))
                         )
-            self._parar.wait(1)
+            self._parar.wait(0.25)
 
     def _arrancar(self, ajustes, mostrar=False):
         """Lanza la PWA, espera su ventana y la esconde (o la muestra)."""
@@ -973,9 +1010,17 @@ class Guardian:
         self._avisar()
         return True
 
+    def _quitar_inicio_extra(self):
+        """Quita el acceso de Google Photos en Inicio de Windows, si existe."""
+        app_id = str(self.ajustes.get("app_id") or "").strip()
+        for ruta in quitar_inicio_pwa(app_id):
+            self.registro.escribir(t("log_inicio_quitado", ruta=ruta.name))
+            self._avisar()
+
     def ciclo(self):
         with self._lock:
             self._recargar_si_cambio()
+            self._quitar_inicio_extra()
             if self.pausado:
                 return
             todas, pids = buscar_ventanas(self.ajustes)
